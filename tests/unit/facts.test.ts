@@ -63,10 +63,14 @@ describe('buildFacts', () => {
       tab({ id: 6, windowId: 2 }),
       tab({ id: 7, windowId: 3 }),
       tab({ id: 8, url: undefined, pendingUrl: undefined }),
+      tab({ id: 9, url: 'chrome-extension://abc/page' }),
+      tab({ id: 10, url: 'blob:https://example.com/1' }),
+      tab({ id: 11, url: 'data:text/plain,hello' }),
+      tab({ id: 12, url: 'view-source:https://example.com/a' }),
     ];
     const windows = [window({ id: 1 }), window({ id: 2, incognito: true }), window({ id: 3, type: 'popup' })];
-    expect(managedTabs({ tabs, windows }).map((item) => item.id)).toEqual([1, 2, 3, 4, 5]);
-    expect(buildFacts({ tabs, windows, groups: [], now }).size).toBe(5);
+    expect(managedTabs({ tabs, windows }).map((item) => item.id)).toEqual([1, 2, 3, 4, 5, 9, 10, 11, 12]);
+    expect(buildFacts({ tabs, windows, groups: [], now }).size).toBe(9);
   });
 
   it('builds new tab and local file page facts', () => {

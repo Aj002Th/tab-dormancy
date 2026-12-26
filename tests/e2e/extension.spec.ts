@@ -164,6 +164,49 @@ test('closes new tab pages matched by newTabPage without a scope switch', async 
     .toBe(false);
 });
 
+test('protection list keeps matching tabs open and reports skipped matches', async ({ context, extensionId }) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#/settings`);
+  const patterns = dashboard.getByTestId('settings-protected-patterns');
+  await expect(patterns).toBeVisible();
+  await patterns.fill(`${await patterns.inputValue()}\n*://127.0.0.1:4173/protected*`);
+  await dashboard.getByTestId('settings-save').click();
+  await expect(dashboard.getByTestId('settings-status')).toContainText('设置已保存');
+
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
+  await seedStrategy(dashboard, {
+    type: 'condition',
+    id: 'e2e-protection-rule',
+    fact: 'url',
+    op: 'matchesGlob',
+    value: '*://127.0.0.1:4173/*',
+  });
+
+  const protectedTab = await context.newPage();
+  await protectedTab.goto('http://127.0.0.1:4173/protected');
+  const cleanable = await context.newPage();
+  await cleanable.goto('http://127.0.0.1:4173/a');
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(popup.getByTestId('popup-preview-count')).toHaveText('1');
+  await expect(popup.getByTestId('popup-protected-skipped')).toContainText('1');
+  await popup.getByTestId('cleanup-button').click();
+  await popup.getByTestId('confirm-cleanup').click();
+  await expect(popup.getByTestId('undo-button')).toBeVisible();
+
+  const worker = defined(context.serviceWorkers()[0], 'service worker');
+  await expect
+    .poll(async () => {
+      const urls = await worker.evaluate(async () => (await chrome.tabs.query({})).map((tab) => tab.url));
+      return {
+        hasProtected: urls.includes('http://127.0.0.1:4173/protected'),
+        hasCleanable: urls.includes('http://127.0.0.1:4173/a'),
+      };
+    })
+    .toEqual({ hasProtected: true, hasCleanable: false });
+});
+
 test('popup switches the active strategy and lists matched tabs', async ({ context, extensionId }) => {
   const dashboard = await context.newPage();
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);

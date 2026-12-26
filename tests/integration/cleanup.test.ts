@@ -122,6 +122,79 @@ describe('cleanup pipeline', () => {
     expect(await browser.getTab(internalId)).not.toBeNull();
   });
 
+  it('reports protected tabs in listTabs, previewCleanup and previewStrategy', async () => {
+    const { browser, service } = setup();
+    await service.bootstrap();
+    browser.addTab({ url: 'https://example.com/old', lastAccessed: now - 1_000 * minute });
+    browser.addTab({ url: 'chrome://settings/profiles', lastAccessed: now - 1_000 * minute });
+    browser.addTab({ url: 'chrome://newtab/', lastAccessed: now - 1_000 * minute });
+    browser.addTab({ url: 'chrome-extension://abc/page', lastAccessed: now - 1_000 * minute });
+    browser.addTab({ url: 'blob:https://example.com/1', lastAccessed: now - 1_000 * minute });
+    browser.addTab({ url: 'https://example.com/recent', lastAccessed: now - 10 * minute });
+    const oldTabs: Strategy = {
+      id: '',
+      name: 'Old tabs',
+      builtin: false,
+      expression: { type: 'condition', id: 'old', fact: 'lastActiveMinutes', op: 'gt', value: 60 },
+      createdAt: now,
+      updatedAt: now,
+      lastPreviewHash: null,
+      lastPreviewAt: null,
+    };
+    const preview = await service.previewStrategy(oldTabs);
+    expect(preview).toMatchObject({ matched: 2, protectedSkipped: 3, totalManagedTabs: 6 });
+    const saved = await service.saveStrategy(oldTabs, preview.signature);
+    await service.activateStrategy(saved.id);
+
+    expect(await service.previewCleanup()).toMatchObject({
+      matched: 2,
+      protectedSkipped: 3,
+      totalManagedTabs: 6,
+    });
+    const byUrl = new Map((await service.listTabs()).map((item) => [item.facts.url, item]));
+    expect(byUrl.get('https://example.com/old')).toMatchObject({ matched: true, protectedBy: null });
+    expect(byUrl.get('https://example.com/recent')).toMatchObject({ matched: false, protectedBy: null });
+    expect(byUrl.get('chrome://newtab/')).toMatchObject({ matched: true, protectedBy: null });
+    expect(byUrl.get('chrome://settings/profiles')).toMatchObject({
+      matched: true,
+      protectedBy: 'chrome://settings*',
+    });
+    expect(byUrl.get('chrome-extension://abc/page')).toMatchObject({
+      matched: true,
+      protectedBy: 'chrome-extension://*',
+    });
+    expect(byUrl.get('blob:https://example.com/1')).toMatchObject({ matched: true, protectedBy: 'blob:*' });
+  });
+
+  it('keeps protectedBy in listTabs when the active rule is disabled by capabilities', async () => {
+    const { browser, service } = setup();
+    await service.bootstrap();
+    browser.addTab({ url: 'chrome://settings/profiles', lastAccessed: now - 1_000 * minute });
+    const grouped: Strategy = {
+      id: '',
+      name: 'Grouped',
+      builtin: false,
+      expression: { type: 'condition', id: 'grouped', fact: 'grouped', op: 'is', value: true },
+      createdAt: now,
+      updatedAt: now,
+      lastPreviewHash: null,
+      lastPreviewAt: null,
+    };
+    const preview = await service.previewStrategy(grouped);
+    const saved = await service.saveStrategy(grouped, preview.signature);
+    await service.activateStrategy(saved.id);
+    vi.spyOn(service, 'getCapabilities').mockResolvedValue({
+      chromeMajor: 132,
+      lastAccessed: true,
+      frozen: true,
+      tabGroups: false,
+      sessions: true,
+    });
+
+    const [item] = await service.listTabs();
+    expect(item).toMatchObject({ matched: false, trace: [], protectedBy: 'chrome://settings*' });
+  });
+
   it('reports a removal failure and still closes other tabs', async () => {
     const { browser, service } = setup();
     await service.bootstrap();
