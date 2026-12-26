@@ -134,16 +134,15 @@ test('idle/manual cleanup closes matching tabs and restores from history', async
     .toEqual(expect.arrayContaining([expect.stringContaining('/a')]));
 });
 
-test('closes safe browser-internal pages only when enabled', async ({ context, extensionId }) => {
+test('closes new tab pages matched by newTabPage without a scope switch', async ({ context, extensionId }) => {
   const dashboard = await context.newPage();
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
   await seedStrategy(dashboard, {
-    type: 'any',
-    id: 'e2e-ntp-root',
-    children: [
-      { type: 'condition', id: 'e2e-ntp', fact: 'url', op: 'matchesGlob', value: '*://newtab*' },
-      { type: 'condition', id: 'e2e-ntp-local', fact: 'url', op: 'matchesGlob', value: '*://local-ntp/*' },
-    ],
+    type: 'condition',
+    id: 'e2e-ntp',
+    fact: 'newTabPage',
+    op: 'is',
+    value: true,
   });
 
   const ntp = await context.newPage();
@@ -151,28 +150,12 @@ test('closes safe browser-internal pages only when enabled', async ({ context, e
 
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-  await expect(popup.getByTestId('popup-preview-count')).toHaveText('0');
-
-  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#/settings`);
-  await dashboard.getByTestId('settings-internal-pages').check();
-  await dashboard.getByTestId('settings-save').click();
-  await expect(dashboard.getByTestId('settings-status')).toContainText('设置已保存');
-
-  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-  const worker = defined(context.serviceWorkers()[0], 'service worker');
-  await expect
-    .poll(async () =>
-      worker.evaluate(async () => {
-        const stored = await chrome.storage.local.get('settings');
-        return (stored.settings as { cleanInternalPages?: boolean } | undefined)?.cleanInternalPages === true;
-      }),
-    )
-    .toBe(true);
   await expect(popup.getByTestId('popup-preview-count')).toHaveText('1');
   await popup.getByTestId('cleanup-button').click();
   await popup.getByTestId('confirm-cleanup').click();
   await expect(popup.getByTestId('undo-button')).toBeVisible();
 
+  const worker = defined(context.serviceWorkers()[0], 'service worker');
   await expect
     .poll(async () => {
       const urls = await worker.evaluate(async () => (await chrome.tabs.query({})).map((tab) => tab.url));
@@ -371,8 +354,14 @@ test('strategy cards reflect active state and open the editor on click', async (
 
   const standardSummary = activeCard.locator('.strategy-card-summary');
   await expect(standardSummary.locator('.strategy-card-primary')).toHaveText('超过 3 天未访问');
-  await expect(standardSummary.locator('.strategy-card-tag-label')).toHaveText('排除');
-  await expect(standardSummary.locator('.strategy-tag')).toHaveText(['已固定', '播放中', '当前激活', '标签组中']);
+  await expect(standardSummary.locator('.strategy-card-tag-label')).toHaveText(['同时', '排除']);
+  await expect(standardSummary.locator('.strategy-tag')).toHaveText([
+    'URL 开头是 http 或 本地文件页',
+    '已固定',
+    '播放中',
+    '当前激活',
+    '标签组中',
+  ]);
 
   await mildCard.click();
   await expect(mildCard).toHaveClass(/selected/);
