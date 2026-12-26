@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.7](https://github.com/Aj002Th/tab-dormancy/compare/v0.2.6...v0.2.7) (2026-12-26)
+
+
+### Features
+
+* add page facts and protection list ([#17](https://github.com/Aj002Th/tab-dormancy/issues/17)) ([4f5fc22](https://github.com/Aj002Th/tab-dormancy/commit/4f5fc22285ba300a405d0a78ea290ccaca8f9004))
+
 ## [0.2.6](https://github.com/Aj002Th/tab-dormancy/compare/v0.2.5...v0.2.6) (2026-11-24)
 
 
