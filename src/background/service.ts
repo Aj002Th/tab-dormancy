@@ -17,7 +17,7 @@ import { AppError } from '../shared/errors';
 import { setLocale, t } from '../shared/i18n';
 import { browserLanguages, isLanguage, resolveLocale } from '../shared/language';
 import type { StrategyPreview } from '../shared/messages';
-import { isValidProtectedPattern, normalizeProtectedPatterns } from '../shared/protection';
+import { isValidProtectedPattern, matchProtection, normalizeProtectedPatterns } from '../shared/protection';
 import { isTheme } from '../shared/theme';
 import type {
   Capabilities,
@@ -134,7 +134,7 @@ export class TabDormancyService {
 
   async previewCleanup(): Promise<CleanupPreview> {
     await this.bootstrap();
-    const { active, caps } = await this.activeStrategy();
+    const { active, caps, settings } = await this.activeStrategy();
     this.assertUsable(active, caps);
     const [tabs, windows, groups] = await Promise.all([
       this.deps.browser.queryTabs(),
@@ -148,6 +148,7 @@ export class TabDormancyService {
       strategy: active,
       capabilities: caps,
       now: this.deps.now(),
+      protectedPatterns: settings.protectedPatterns,
     });
     return {
       matched: plan.matched.length,
@@ -155,6 +156,7 @@ export class TabDormancyService {
         .slice(0, 5)
         .map((tab) => ({ tabId: tab.tabId, title: tab.title, url: tab.url, trace: tab.trace })),
       totalManagedTabs: plan.totalManagedTabs,
+      protectedSkipped: plan.protectedSkipped,
       strategyId: active.id,
       strategyName: active.name,
     };
@@ -171,6 +173,7 @@ export class TabDormancyService {
       );
     }
     this.assertUsable(strategy, caps);
+    const settings = await this.deps.repo.getSettings();
     const [tabs, windows, groups] = await Promise.all([
       this.deps.browser.queryTabs(),
       this.deps.browser.getWindows(),
@@ -183,6 +186,7 @@ export class TabDormancyService {
       strategy,
       capabilities: caps,
       now: this.deps.now(),
+      protectedPatterns: settings.protectedPatterns,
     });
     return {
       matched: plan.matched.length,
@@ -190,6 +194,7 @@ export class TabDormancyService {
         .slice(0, 5)
         .map((tab) => ({ tabId: tab.tabId, title: tab.title, url: tab.url, trace: tab.trace })),
       totalManagedTabs: plan.totalManagedTabs,
+      protectedSkipped: plan.protectedSkipped,
       strategyId: strategy.id,
       strategyName: strategy.name,
       signature: await signatureOf(strategy.expression),
@@ -225,6 +230,7 @@ export class TabDormancyService {
         strategy,
         capabilities: caps,
         now: this.deps.now(),
+        protectedPatterns: settings.protectedPatterns,
       });
       return { strategyId: strategy.id, name: strategy.name, matched: plan.matched.length, status };
     });
@@ -232,7 +238,7 @@ export class TabDormancyService {
 
   async listTabs(): Promise<TabListItem[]> {
     await this.bootstrap();
-    const { active, caps } = await this.activeStrategy();
+    const { active, caps, settings } = await this.activeStrategy();
     const [tabs, windows, groups] = await Promise.all([
       this.deps.browser.queryTabs(),
       this.deps.browser.getWindows(),
@@ -249,7 +255,8 @@ export class TabDormancyService {
       const fact = facts.get(tab.id as number);
       if (!fact) return [];
       const evaluation = disabled ? { matched: false, trace: [] } : evaluateStrategy(active, fact, caps);
-      return [{ tab, facts: fact, matched: evaluation.matched, trace: evaluation.trace }];
+      const protectedBy = matchProtection(fact.url, fact.domain, settings.protectedPatterns);
+      return [{ tab, facts: fact, matched: evaluation.matched, trace: evaluation.trace, protectedBy }];
     });
   }
 
@@ -262,7 +269,7 @@ export class TabDormancyService {
 
     try {
       if (!(await this.acquireLock(runId))) throw new AppError('BUSY', t('errors.busy'));
-      const { active, caps, strategies } = await this.activeStrategy();
+      const { active, caps, settings, strategies } = await this.activeStrategy();
       const strategy = strategyId === undefined ? active : requireStrategy(strategies, strategyId);
       this.assertUsable(strategy, caps);
 
@@ -278,6 +285,7 @@ export class TabDormancyService {
         strategy,
         capabilities: caps,
         now: this.deps.now(),
+        protectedPatterns: settings.protectedPatterns,
       });
 
       if (plan.matched.length === 0) {

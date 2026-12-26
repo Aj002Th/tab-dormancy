@@ -190,12 +190,14 @@ export type PlannedTab = {
   sessionId: string | null;
   facts: TabFacts;
   trace: TraceNode[];
+  protectedBy: string | null;
 };
 
 export type CleanupPlan = {
   matched: PlannedTab[];
   kept: PlannedTab[];
   totalManagedTabs: number;
+  protectedSkipped: number;
 };
 
 export type CleanupResult = {
@@ -214,6 +216,7 @@ export type TabListItem = {
   facts: TabFacts;
   matched: boolean;
   trace: TraceNode[];
+  protectedBy: string | null;
 };
 
 export type HistoryQuery = {
@@ -249,6 +252,7 @@ export type CleanupPreview = {
   matched: number;
   sample: Array<{ tabId: number; title: string; url: string; trace: TraceNode[] }>;
   totalManagedTabs: number;
+  protectedSkipped: number;
   strategyId: string;
   strategyName: string;
 };

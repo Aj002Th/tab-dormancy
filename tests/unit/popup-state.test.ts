@@ -35,6 +35,7 @@ const preview: CleanupPreview = {
   matched: 3,
   sample: [],
   totalManagedTabs: 10,
+  protectedSkipped: 0,
   strategyId: 'preset:standard',
   strategyName: '标准',
 };

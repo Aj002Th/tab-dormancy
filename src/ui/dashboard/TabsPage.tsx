@@ -208,14 +208,19 @@ export function TabsPage() {
         <span class="muted tabs-count" data-testid="tabs-count">
           {visible.length} / {items.length}
         </span>
+        {preview && preview.protectedSkipped > 0 && (
+          <span class="muted tabs-protected" data-testid="tabs-protected-skipped">
+            {t('tabs.protectedSkipped', { count: preview.protectedSkipped })}
+          </span>
+        )}
       </div>
 
       <div class="tab-list">
         {visible.map((item) => (
           <details key={item.facts.tabId} class="tab-row" data-testid={`tab-row-${item.facts.tabId}`}>
             <summary class="tab-summary">
-              <span class={item.matched ? 'tab-match matched' : 'tab-match'}>
-                {item.matched ? t('tabs.match') : t('tabs.keep')}
+              <span class={item.protectedBy ? 'tab-match protected' : item.matched ? 'tab-match matched' : 'tab-match'}>
+                {item.protectedBy ? t('tabs.protected') : item.matched ? t('tabs.match') : t('tabs.keep')}
               </span>
               <span class="tab-title">{item.facts.title || item.facts.url}</span>
               <span class="muted tab-domain">{item.facts.domain || t('app.localFile')}</span>
@@ -225,6 +230,11 @@ export function TabsPage() {
             </summary>
             <div class="tab-detail">
               <p class="tab-url">{item.facts.url}</p>
+              {item.protectedBy && (
+                <p class="tab-protected" data-testid={`tab-protected-${item.facts.tabId}`}>
+                  {t('tabs.protectedBy', { pattern: item.protectedBy })}
+                </p>
+              )}
               <dl class="fact-grid">
                 <div>
                   <dt>{t('tabs.lastActive')}</dt>

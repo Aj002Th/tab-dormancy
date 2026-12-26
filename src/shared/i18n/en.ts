@@ -185,6 +185,7 @@ export const en: Record<MessageKey, Message> = {
   'strategies.quickHint': 'Shown as a manual button in the popup',
   'strategies.quickFor': 'Quick cleanup: {name}',
   'strategies.preview': ({ count, total }) => `Preview: ${count} of ${total} manageable tabs will close`,
+  'strategies.protectedSkipped': ({ count }) => `${count} matched tabs skipped by the protection list`,
   'strategies.matches': 'Example matches',
   'strategies.noMatches': 'No tabs match right now.',
   'strategies.sampleLimit': ({ count }) => `Showing the first ${count} only.`,
@@ -354,6 +355,8 @@ export const en: Record<MessageKey, Message> = {
   'popup.activeStrategy': ({ name, total }) =>
     `Active strategy “${name}” · ${total} manageable ${Number(total) === 1 ? 'tab' : 'tabs'}.`,
   'popup.managedTabs': ({ total }) => `${total} ${Number(total) === 1 ? 'tab' : 'tabs'}`,
+  'popup.protectedSkipped': ({ count }) =>
+    `${count} matched ${Number(count) === 1 ? 'tab' : 'tabs'} skipped by the protection list`,
   'popup.strategyLabel': 'Active strategy',
   'popup.nothingToClean': 'No tabs to clean',
   'popup.cleanCount': ({ count }) => `Clean up ${count} ${Number(count) === 1 ? 'tab' : 'tabs'}`,
@@ -399,6 +402,10 @@ export const en: Record<MessageKey, Message> = {
   'tabs.allWindows': 'All windows',
   'tabs.match': 'Match',
   'tabs.keep': 'Keep',
+  'tabs.protected': 'Protected',
+  'tabs.protectedBy': 'Matched protection list: {pattern}',
+  'tabs.protectedSkipped': ({ count }) =>
+    `${count} matched ${Number(count) === 1 ? 'tab' : 'tabs'} skipped by the protection list`,
   'tabs.lastActive': 'Last visit',
   'tabs.pinnedSound': 'Pinned / audio',
   'tabs.pinned': 'Pinned',

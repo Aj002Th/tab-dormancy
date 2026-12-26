@@ -613,6 +613,11 @@ export function StrategiesPage() {
                       total: preview.totalManagedTabs,
                     })}
                   </button>
+                  {preview.protectedSkipped > 0 && (
+                    <span class="preview-protected" data-testid="rule-preview-protected">
+                      {tr('strategies.protectedSkipped', { count: preview.protectedSkipped })}
+                    </span>
+                  )}
                   <div
                     class={`preview-sample${previewOpen ? ' open' : ''}`}
                     id="strategy-preview-sample"

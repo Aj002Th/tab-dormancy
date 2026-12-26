@@ -230,6 +230,11 @@ export function Popup() {
                 <span class="popup-managed">{t('popup.managedTabs', { total: preview.totalManagedTabs })}</span>
               </p>
             )}
+            {preview.protectedSkipped > 0 && (
+              <p class="muted popup-protected" data-testid="popup-protected-skipped">
+                {t('popup.protectedSkipped', { count: preview.protectedSkipped })}
+              </p>
+            )}
 
             <div class="popup-body">
               <output

@@ -21,6 +21,7 @@ const planned = (partial: Partial<PlannedTab>): PlannedTab => ({
   sessionId: null,
   facts: {} as PlannedTab['facts'],
   trace: [],
+  protectedBy: null,
   ...partial,
 });
 
@@ -31,6 +32,7 @@ const plan: CleanupPlan = {
   ],
   kept: [],
   totalManagedTabs: 2,
+  protectedSkipped: 0,
 };
 
 describe('history planning', () => {

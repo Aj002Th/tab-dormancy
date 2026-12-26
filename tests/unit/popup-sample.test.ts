@@ -12,6 +12,7 @@ function preview(titles: string[]): CleanupPreview {
       trace: [],
     })),
     totalManagedTabs: 10,
+    protectedSkipped: 0,
     strategyId: 'preset:standard',
     strategyName: '标准',
   };
