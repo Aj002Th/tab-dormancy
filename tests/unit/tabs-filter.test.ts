@@ -8,6 +8,7 @@ const item = (id: number, title: string, windowId: number, domain = 'example.com
     facts: { tabId: id, title, url: `https://${domain}/${id}`, domain, windowId } as TabListItem['facts'],
     matched: false,
     trace: [],
+    protectedBy: null,
   }) as TabListItem;
 
 describe('filterTabs', () => {

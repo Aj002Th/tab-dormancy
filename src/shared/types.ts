@@ -14,6 +14,8 @@ export type FactKey =
   | 'groupCollapsed'
   | 'windowFocused'
   | 'onlyTabInWindow'
+  | 'newTabPage'
+  | 'localFilePage'
   | 'domain'
   | 'url'
   | 'title'
@@ -70,7 +72,7 @@ export type Settings = {
   quickCleanupLimit: number;
   theme: Theme;
   language: Language;
-  cleanInternalPages: boolean;
+  protectedPatterns: string[];
 };
 
 export type SettingsPatch = Partial<Omit<Settings, 'activeStrategyId' | 'quickStrategyIds'>>;
@@ -107,6 +109,8 @@ export type TabFacts = {
   groupCollapsed: boolean;
   windowFocused: boolean;
   onlyTabInWindow: boolean;
+  newTabPage: boolean;
+  localFilePage: boolean;
   groupTitle: string;
 };
 
@@ -186,12 +190,14 @@ export type PlannedTab = {
   sessionId: string | null;
   facts: TabFacts;
   trace: TraceNode[];
+  protectedBy: string | null;
 };
 
 export type CleanupPlan = {
   matched: PlannedTab[];
   kept: PlannedTab[];
   totalManagedTabs: number;
+  protectedSkipped: number;
 };
 
 export type CleanupResult = {
@@ -210,6 +216,7 @@ export type TabListItem = {
   facts: TabFacts;
   matched: boolean;
   trace: TraceNode[];
+  protectedBy: string | null;
 };
 
 export type HistoryQuery = {
@@ -245,6 +252,7 @@ export type CleanupPreview = {
   matched: number;
   sample: Array<{ tabId: number; title: string; url: string; trace: TraceNode[] }>;
   totalManagedTabs: number;
+  protectedSkipped: number;
   strategyId: string;
   strategyName: string;
 };

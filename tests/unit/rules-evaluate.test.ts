@@ -24,6 +24,8 @@ const facts: TabFacts = {
   windowFocused: true,
   onlyTabInWindow: false,
   groupTitle: '工作',
+  newTabPage: false,
+  localFilePage: false,
 };
 
 const condition = (id: string, fact: FactKey, op: Operator, value?: FactValue): Expr => ({
@@ -69,6 +71,16 @@ describe('evaluateExpr', () => {
       evaluateExpr(condition('l', 'domain', 'inDomainList', ['example.com', 'google.com']), facts, caps).matched,
     ).toBe(true);
     expect(evaluateExpr(condition('g', 'url', 'matchesGlob', '*://mail.google.com/*'), facts, caps).matched).toBe(true);
+  });
+
+  it('evaluates new tab and local file page facts as booleans', () => {
+    expect(evaluateExpr(condition('ntp', 'newTabPage', 'is', true), { ...facts, newTabPage: true }, caps).matched).toBe(
+      true,
+    );
+    expect(evaluateExpr(condition('file', 'localFilePage', 'is', true), facts, caps).matched).toBe(false);
+    expect(
+      evaluateExpr(condition('file', 'localFilePage', 'is', true), { ...facts, localFilePage: true }, caps).matched,
+    ).toBe(true);
   });
 
   it('returns a flat trace for every node', () => {

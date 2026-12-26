@@ -17,7 +17,7 @@ const snapshot = {
     quickCleanupLimit: 4,
     theme: 'system',
     language: 'zh',
-    cleanInternalPages: false,
+    protectedPatterns: [],
   },
   strategies: [
     {
@@ -81,6 +81,7 @@ function installChrome(options: { items?: QuickStrategyItem[]; previewFails?: bo
                   matched: 3,
                   sample: [],
                   totalManagedTabs: 5,
+                  protectedSkipped: 0,
                   strategyId: 'preset:standard',
                   strategyName: '标准',
                 },

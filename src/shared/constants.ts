@@ -21,6 +21,34 @@ export const STORAGE_KEYS = {
   chaosPrefix: 'corrupt:',
 } as const;
 
+export const DEFAULT_PROTECTED_PATTERNS: readonly string[] = [
+  'chrome://settings*',
+  'chrome://downloads*',
+  'chrome://file-manager*',
+  'chrome://extensions*',
+  'chrome://flags*',
+  'chrome://history*',
+  'chrome://bookmarks*',
+  'chrome://passwords*',
+  'chrome://version*',
+  'chrome://apps*',
+  'edge://settings*',
+  'edge://downloads*',
+  'edge://extensions*',
+  'edge://flags*',
+  'edge://history*',
+  'edge://favorites*',
+  'edge://version*',
+  'edge://apps*',
+  'chrome-extension://*',
+  'devtools://*',
+  'about:*',
+  'view-source:*',
+  'data:*',
+  'blob:*',
+  'filesystem:*',
+];
+
 export const DEFAULT_SETTINGS: Settings = {
   idleThresholdMinutes: 15,
   lockCleanupEnabled: true,
@@ -32,7 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quickCleanupLimit: 4,
   theme: DEFAULT_THEME,
   language: DEFAULT_LANGUAGE,
-  cleanInternalPages: false,
+  protectedPatterns: [...DEFAULT_PROTECTED_PATTERNS],
 };
 
 export const LIMITS = {
@@ -42,6 +70,7 @@ export const LIMITS = {
   maxStringLength: 512,
   maxDomainList: 50,
   maxNumber: 525_600,
+  maxProtectedPatterns: 100,
   maxHistory: 5_000,
   maxStrategies: 200,
   maxQuickStrategies: 8,

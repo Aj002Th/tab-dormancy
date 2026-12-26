@@ -116,7 +116,7 @@ describe('configuration import and export', () => {
     expect(result.imported).toBe(0);
   });
 
-  it('applies the internal-page cleanup scope from the bundle', async () => {
+  it('applies protection patterns from the bundle', async () => {
     const { service } = setup();
     await service.bootstrap();
     await service.importConfig(
@@ -124,13 +124,13 @@ describe('configuration import and export', () => {
         settings: {
           ...DEFAULT_SETTINGS,
           activeStrategyId: 'preset:standard',
-          cleanInternalPages: true,
+          protectedPatterns: ['example.com'],
         },
         strategies: [],
       }),
     );
 
-    expect((await service.getState()).settings.cleanInternalPages).toBe(true);
+    expect((await service.getState()).settings.protectedPatterns).toEqual(['example.com']);
   });
 
   it('remaps quick cleanup ids and keeps the imported active strategy in the list', async () => {

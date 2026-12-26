@@ -78,6 +78,8 @@ export const en: Record<MessageKey, Message> = {
   'errors.invalidLanguage': 'Invalid interface language',
   'errors.invalidTheme': 'Invalid appearance theme',
   'errors.invalidMaxRecords': 'History must keep between 1 and {max} records',
+  'errors.invalidProtectedPattern': 'Invalid protection pattern on line {line}',
+  'errors.tooManyProtectedPatterns': 'Protection list can contain at most {max} entries',
   'errors.configBadFormat': 'This file is not a Tab Dormancy configuration',
   'errors.configVersion': 'This configuration was created by a newer version of Tab Dormancy',
   'errors.configSettings': 'The configuration contains invalid settings',
@@ -113,6 +115,11 @@ export const en: Record<MessageKey, Message> = {
   'facts.windowFocused.description': "Whether the tab's window is focused.",
   'facts.onlyTabInWindow.label': 'Only tab in window',
   'facts.onlyTabInWindow.description': 'Whether this is the only manageable tab in its window.',
+  'facts.newTabPage.label': 'New tab page',
+  'facts.newTabPage.description':
+    'Whether this is the browser new tab page (chrome://newtab, edge://newtab…); excludes about:blank.',
+  'facts.localFilePage.label': 'Local file page',
+  'facts.localFilePage.description': 'Whether this is a local file: page.',
   'facts.domain.label': 'Domain',
   'facts.domain.description': "The URL's host name, such as mail.google.com.",
   'facts.url.label': 'URL',
@@ -178,6 +185,7 @@ export const en: Record<MessageKey, Message> = {
   'strategies.quickHint': 'Shown as a manual button in the popup',
   'strategies.quickFor': 'Quick cleanup: {name}',
   'strategies.preview': ({ count, total }) => `Preview: ${count} of ${total} manageable tabs will close`,
+  'strategies.protectedSkipped': ({ count }) => `${count} matched tabs skipped by the protection list`,
   'strategies.matches': 'Example matches',
   'strategies.noMatches': 'No tabs match right now.',
   'strategies.sampleLimit': ({ count }) => `Showing the first ${count} only.`,
@@ -272,11 +280,14 @@ export const en: Record<MessageKey, Message> = {
   'settings.lockEnabledHelp': 'When off, locking will not trigger cleanup.',
   'settings.lockDelay': 'Delay after locking (minutes)',
   'settings.lockDelayHelp': 'Set to 0 to run immediately after locking.',
-  'settings.scope': 'Cleanup scope',
-  'settings.scopeHelp': 'Choose which kinds of pages cleanup is allowed to close.',
-  'settings.cleanInternalPages': 'Also close browser-internal pages',
-  'settings.cleanInternalPagesHelp':
-    'Includes new tab, settings, downloads and file manager pages. Regular web pages and local file pages are always in scope. Off by default.',
+  'settings.protection': 'Protection list',
+  'settings.protectionHelp': 'Tabs matching cleanup rules are still kept when protected.',
+  'settings.protectedPatterns': 'Protected pages',
+  'settings.protectedPatternsHelp':
+    'One per line. A bare domain matches the domain and its subdomains; URL globs support * and ?, such as *://*.bank.com/* or chrome://settings*.',
+  'settings.protectedReset': 'Restore default list',
+  'settings.protectionAlwaysNote':
+    'Always skipped: incognito windows and non-normal windows such as popups, apps and DevTools.',
   'settings.history': 'Closed history',
   'settings.historyHelp': 'Records closed tabs. Restoring does not remove records.',
   'settings.retentionDays': 'Retention (days)',
@@ -344,6 +355,8 @@ export const en: Record<MessageKey, Message> = {
   'popup.activeStrategy': ({ name, total }) =>
     `Active strategy “${name}” · ${total} manageable ${Number(total) === 1 ? 'tab' : 'tabs'}.`,
   'popup.managedTabs': ({ total }) => `${total} ${Number(total) === 1 ? 'tab' : 'tabs'}`,
+  'popup.protectedSkipped': ({ count }) =>
+    `${count} matched ${Number(count) === 1 ? 'tab' : 'tabs'} skipped by the protection list`,
   'popup.strategyLabel': 'Active strategy',
   'popup.nothingToClean': 'No tabs to clean',
   'popup.cleanCount': ({ count }) => `Clean up ${count} ${Number(count) === 1 ? 'tab' : 'tabs'}`,
@@ -389,6 +402,10 @@ export const en: Record<MessageKey, Message> = {
   'tabs.allWindows': 'All windows',
   'tabs.match': 'Match',
   'tabs.keep': 'Keep',
+  'tabs.protected': 'Protected',
+  'tabs.protectedBy': 'Matched protection list: {pattern}',
+  'tabs.protectedSkipped': ({ count }) =>
+    `${count} matched ${Number(count) === 1 ? 'tab' : 'tabs'} skipped by the protection list`,
   'tabs.lastActive': 'Last visit',
   'tabs.pinnedSound': 'Pinned / audio',
   'tabs.pinned': 'Pinned',

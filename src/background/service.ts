@@ -17,6 +17,7 @@ import { AppError } from '../shared/errors';
 import { setLocale, t } from '../shared/i18n';
 import { browserLanguages, isLanguage, resolveLocale } from '../shared/language';
 import type { StrategyPreview } from '../shared/messages';
+import { isValidProtectedPattern, matchProtection, normalizeProtectedPatterns } from '../shared/protection';
 import { isTheme } from '../shared/theme';
 import type {
   Capabilities,
@@ -39,6 +40,7 @@ import type {
   TabListItem,
   Trigger,
 } from '../shared/types';
+import { isNewTabUrl } from '../shared/url';
 
 export type ServiceDeps = {
   browser: Browser;
@@ -147,7 +149,7 @@ export class TabDormancyService {
       strategy: active,
       capabilities: caps,
       now: this.deps.now(),
-      includeInternalPages: settings.cleanInternalPages,
+      protectedPatterns: settings.protectedPatterns,
     });
     return {
       matched: plan.matched.length,
@@ -155,6 +157,7 @@ export class TabDormancyService {
         .slice(0, 5)
         .map((tab) => ({ tabId: tab.tabId, title: tab.title, url: tab.url, trace: tab.trace })),
       totalManagedTabs: plan.totalManagedTabs,
+      protectedSkipped: plan.protectedSkipped,
       strategyId: active.id,
       strategyName: active.name,
     };
@@ -184,7 +187,7 @@ export class TabDormancyService {
       strategy,
       capabilities: caps,
       now: this.deps.now(),
-      includeInternalPages: settings.cleanInternalPages,
+      protectedPatterns: settings.protectedPatterns,
     });
     return {
       matched: plan.matched.length,
@@ -192,6 +195,7 @@ export class TabDormancyService {
         .slice(0, 5)
         .map((tab) => ({ tabId: tab.tabId, title: tab.title, url: tab.url, trace: tab.trace })),
       totalManagedTabs: plan.totalManagedTabs,
+      protectedSkipped: plan.protectedSkipped,
       strategyId: strategy.id,
       strategyName: strategy.name,
       signature: await signatureOf(strategy.expression),
@@ -227,7 +231,7 @@ export class TabDormancyService {
         strategy,
         capabilities: caps,
         now: this.deps.now(),
-        includeInternalPages: settings.cleanInternalPages,
+        protectedPatterns: settings.protectedPatterns,
       });
       return { strategyId: strategy.id, name: strategy.name, matched: plan.matched.length, status };
     });
@@ -246,14 +250,14 @@ export class TabDormancyService {
       windows,
       groups,
       now: this.deps.now(),
-      includeInternalPages: settings.cleanInternalPages,
     });
     const disabled = unsupportedFacts(active.expression, caps).length > 0;
-    return managedTabs({ tabs, windows, includeInternalPages: settings.cleanInternalPages }).flatMap((tab) => {
+    return managedTabs({ tabs, windows }).flatMap((tab) => {
       const fact = facts.get(tab.id as number);
       if (!fact) return [];
       const evaluation = disabled ? { matched: false, trace: [] } : evaluateStrategy(active, fact, caps);
-      return [{ tab, facts: fact, matched: evaluation.matched, trace: evaluation.trace }];
+      const protectedBy = matchProtection(fact.url, fact.domain, settings.protectedPatterns);
+      return [{ tab, facts: fact, matched: evaluation.matched, trace: evaluation.trace, protectedBy }];
     });
   }
 
@@ -282,7 +286,7 @@ export class TabDormancyService {
         strategy,
         capabilities: caps,
         now: this.deps.now(),
-        includeInternalPages: settings.cleanInternalPages,
+        protectedPatterns: settings.protectedPatterns,
       });
 
       if (plan.matched.length === 0) {
@@ -521,7 +525,10 @@ export class TabDormancyService {
         const first = group.records[0];
         if (!first) continue;
         try {
-          const created = await this.deps.browser.createWindow({ url: first.url, focused: false });
+          const createData: chrome.windows.CreateData = isNewTabUrl(first.url)
+            ? { focused: false }
+            : { url: first.url, focused: false };
+          const created = await this.deps.browser.createWindow(createData);
           windowId = created.id;
           const createdTabId = created.tabs?.[0]?.id;
           if (createdTabId !== undefined) restored.set(first.id, createdTabId);
@@ -602,6 +609,13 @@ export class TabDormancyService {
     options: RestoreOptions,
     windowId: number | undefined,
   ): Promise<chrome.tabs.Tab | undefined> {
+    if (isNewTabUrl(record.url)) {
+      return this.deps.browser.createTab({
+        active: false,
+        pinned: record.pinned,
+        ...(windowId !== undefined ? { windowId } : {}),
+      });
+    }
     if (options.complete && options.mode === 'current-window' && record.sessionId) {
       try {
         const session = await this.deps.browser.restoreSession(record.sessionId);
@@ -862,9 +876,14 @@ export class TabDormancyService {
     if (typeof next.lockCleanupEnabled !== 'boolean') {
       throw new AppError('INVALID_SETTINGS', t('errors.invalidLockSettings'));
     }
-    if (typeof next.cleanInternalPages !== 'boolean') {
+    if (
+      !Array.isArray(next.protectedPatterns) ||
+      next.protectedPatterns.length > LIMITS.maxProtectedPatterns ||
+      next.protectedPatterns.some((pattern) => typeof pattern !== 'string' || !isValidProtectedPattern(pattern))
+    ) {
       throw new AppError('INVALID_SETTINGS', t('errors.INVALID_SETTINGS'));
     }
+    next.protectedPatterns = normalizeProtectedPatterns(next.protectedPatterns);
     if (!isTheme(next.theme)) {
       throw new AppError('INVALID_SETTINGS', t('errors.invalidTheme'));
     }

@@ -17,7 +17,7 @@ const snapshot = {
     quickCleanupLimit: 4,
     theme: 'system',
     language: 'zh',
-    cleanInternalPages: false,
+    protectedPatterns: [],
   },
   strategies: [
     {
@@ -50,6 +50,7 @@ const preview: CleanupPreview = {
   matched: 5,
   sample: [],
   totalManagedTabs: 8,
+  protectedSkipped: 0,
   strategyId: 'preset:standard',
   strategyName: '标准',
 };

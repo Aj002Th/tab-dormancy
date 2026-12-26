@@ -1,5 +1,6 @@
-import { DEFAULT_SETTINGS, LIMITS, STORAGE_KEYS } from '../shared/constants';
+import { DEFAULT_PROTECTED_PATTERNS, DEFAULT_SETTINGS, LIMITS, STORAGE_KEYS } from '../shared/constants';
 import { isLanguage, languageOf } from '../shared/language';
+import { isValidProtectedPattern, normalizeProtectedPatterns } from '../shared/protection';
 import { isTheme, themeOf } from '../shared/theme';
 import type {
   CleanupLock,
@@ -178,8 +179,19 @@ function normalizeSettings(value: unknown): Settings | null {
     quickCleanupLimit: normalizeQuickLimit(settings.quickCleanupLimit),
     theme: themeOf(settings.theme),
     language: languageOf(settings.language),
-    cleanInternalPages: settings.cleanInternalPages === true,
+    protectedPatterns: normalizeProtectedPatternList(settings.protectedPatterns),
   };
+}
+
+function normalizeProtectedPatternList(value: unknown): string[] {
+  if (
+    !Array.isArray(value) ||
+    value.length > LIMITS.maxProtectedPatterns ||
+    value.some((item) => typeof item !== 'string' || !isValidProtectedPattern(item))
+  ) {
+    return [...DEFAULT_PROTECTED_PATTERNS];
+  }
+  return normalizeProtectedPatterns(value as string[]);
 }
 
 // A malformed quick list must never reset the rest of the settings, so it is
@@ -214,7 +226,9 @@ function isSettings(value: unknown): value is Settings {
     settings.quickCleanupLimit <= LIMITS.maxQuickStrategies &&
     isTheme(settings.theme) &&
     isLanguage(settings.language) &&
-    typeof settings.cleanInternalPages === 'boolean'
+    Array.isArray(settings.protectedPatterns) &&
+    settings.protectedPatterns.length <= LIMITS.maxProtectedPatterns &&
+    settings.protectedPatterns.every((pattern) => typeof pattern === 'string' && isValidProtectedPattern(pattern))
   );
 }
 

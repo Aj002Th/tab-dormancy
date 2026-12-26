@@ -30,7 +30,7 @@ const FIELD_IDS: Record<keyof SettingsForm, string> = {
   quickCleanupLimit: 'settings-quick-limit',
   theme: 'settings-theme',
   language: 'settings-language',
-  cleanInternalPages: 'settings-internal-pages',
+  protectedPatterns: 'settings-protected-patterns',
 };
 
 function fieldId(field: keyof SettingsForm): string {
@@ -527,26 +527,51 @@ export function SettingsPage() {
 
         <section class="settings-section">
           <div class="settings-section-head">
-            <h3>{t('settings.scope')}</h3>
-            <p class="muted small">{t('settings.scopeHelp')}</p>
+            <h3>{t('settings.protection')}</h3>
+            <p class="muted small">{t('settings.protectionHelp')}</p>
           </div>
           <div class="settings-section-body">
-            <label class="settings-toggle">
-              <input
-                id="settings-internal-pages"
-                type="checkbox"
-                checked={form.cleanInternalPages}
+            <div class="settings-field">
+              <label class="settings-field-label" for="settings-protected-patterns">
+                {t('settings.protectedPatterns')}
+              </label>
+              <textarea
+                id="settings-protected-patterns"
+                class="input protected-patterns"
+                rows={10}
+                value={form.protectedPatterns}
                 disabled={saving}
-                data-testid="settings-internal-pages"
-                onChange={(event) =>
-                  updateForm({ cleanInternalPages: (event.currentTarget as HTMLInputElement).checked })
+                data-testid="settings-protected-patterns"
+                aria-invalid={fieldErrors.protectedPatterns ? 'true' : undefined}
+                aria-describedby={
+                  fieldErrors.protectedPatterns
+                    ? 'settings-protected-patterns-help settings-protected-patterns-error'
+                    : 'settings-protected-patterns-help'
                 }
+                onInput={(event) =>
+                  updateForm({ protectedPatterns: (event.currentTarget as HTMLTextAreaElement).value })
+                }
+                onBlur={() => validateField('protectedPatterns')}
               />
-              <span class="settings-toggle-text">
-                <strong>{t('settings.cleanInternalPages')}</strong>
-                <span class="muted small">{t('settings.cleanInternalPagesHelp')}</span>
+              <span class="settings-help" id="settings-protected-patterns-help">
+                {t('settings.protectedPatternsHelp')}
               </span>
-            </label>
+              {fieldErrors.protectedPatterns && (
+                <span class="field-error" id="settings-protected-patterns-error" role="alert">
+                  {fieldErrors.protectedPatterns}
+                </span>
+              )}
+              <div class="row">
+                <Button
+                  disabled={saving}
+                  data-testid="settings-protected-reset"
+                  onClick={() => updateForm({ protectedPatterns: DEFAULT_SETTINGS.protectedPatterns.join('\n') })}
+                >
+                  {t('settings.protectedReset')}
+                </Button>
+              </div>
+              <p class="muted small settings-always-note">{t('settings.protectionAlwaysNote')}</p>
+            </div>
           </div>
         </section>
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planCleanup, revalidatePlannedTab } from '../../src/core/cleaner';
+import { DEFAULT_PROTECTED_PATTERNS } from '../../src/shared/constants';
 import type { Capabilities, Expr, PlannedTab, Strategy } from '../../src/shared/types';
 
 const now = 1_000_000_000;
@@ -70,7 +71,7 @@ describe('planCleanup', () => {
     expect(plan.kept[0]?.facts.active).toBe(true);
   });
 
-  it('does not apply the guard when a window has an internal page that cannot close', () => {
+  it('keeps a non-matching internal page and does not apply the guard when another tab stays open', () => {
     const tabs = [tab({ id: 1, lastAccessed: now - 2 * 60 * 60_000 }), tab({ id: 2, url: 'chrome://settings' })];
     const plan = planCleanup({
       tabs,
@@ -81,7 +82,7 @@ describe('planCleanup', () => {
       now,
     });
     expect(plan.matched.map((item) => item.tabId)).toEqual([1]);
-    expect(plan.kept).toHaveLength(0);
+    expect(plan.kept.map((item) => item.tabId)).toEqual([2]);
   });
 
   it('does not match tabs whose last access time is unknown', () => {
@@ -94,6 +95,60 @@ describe('planCleanup', () => {
       now,
     });
     expect(plan.matched).toHaveLength(0);
+  });
+
+  it('keeps rule-matched tabs protected by the protection list', () => {
+    const tabs = [
+      tab({ id: 1, url: 'https://protected.example/page', lastAccessed: now - 2 * 60 * 60_000 }),
+      tab({ id: 2, url: 'https://other.example/page', lastAccessed: now - 2 * 60 * 60_000 }),
+    ];
+    const plan = planCleanup({
+      tabs,
+      windows: [window()],
+      groups: [],
+      strategy: strategy(timeExpr),
+      capabilities: caps,
+      now,
+      protectedPatterns: ['https://protected.example/*'],
+    });
+    expect(plan.matched.map((item) => item.tabId)).toEqual([2]);
+    expect(plan.kept.map((item) => item.tabId)).toEqual([1]);
+    expect(plan.kept[0]?.protectedBy).toBe('https://protected.example/*');
+    expect(plan.protectedSkipped).toBe(1);
+  });
+
+  it('protects domain entries including subdomains', () => {
+    const plan = planCleanup({
+      tabs: [tab({ id: 1, url: 'https://sub.example.com/a', lastAccessed: now - 2 * 60 * 60_000 })],
+      windows: [window()],
+      groups: [],
+      strategy: strategy(timeExpr),
+      capabilities: caps,
+      now,
+      protectedPatterns: ['example.com'],
+    });
+    expect(plan.matched).toHaveLength(0);
+    expect(plan.kept[0]?.protectedBy).toBe('example.com');
+    expect(plan.protectedSkipped).toBe(1);
+  });
+
+  it('uses the default protection list for internal pages but not new tabs', () => {
+    const plan = planCleanup({
+      tabs: [
+        tab({ id: 1, url: 'chrome://newtab/', lastAccessed: now - 2 * 60 * 60_000 }),
+        tab({ id: 2, url: 'chrome://settings/profiles', lastAccessed: now - 2 * 60 * 60_000 }),
+      ],
+      windows: [window()],
+      groups: [],
+      strategy: strategy(timeExpr),
+      capabilities: caps,
+      now,
+      protectedPatterns: DEFAULT_PROTECTED_PATTERNS,
+    });
+    expect(plan.matched.map((item) => item.tabId)).toEqual([1]);
+    expect(plan.kept.map((item) => item.tabId)).toEqual([2]);
+    expect(plan.kept[0]?.protectedBy).toBe('chrome://settings*');
+    expect(plan.protectedSkipped).toBe(1);
   });
 });
 

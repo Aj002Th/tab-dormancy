@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createConfigBundle, parseConfigBundle } from '../../src/core/config';
-import { DEFAULT_SETTINGS, LIMITS } from '../../src/shared/constants';
+import { DEFAULT_PROTECTED_PATTERNS, DEFAULT_SETTINGS, LIMITS } from '../../src/shared/constants';
 import type { Expr, Strategy } from '../../src/shared/types';
 
 const now = 1_000_000_000;
@@ -55,19 +55,28 @@ describe('config bundle', () => {
     });
   });
 
-  it('keeps the internal-page scope and defaults it for legacy bundles', () => {
-    const enabled = createConfigBundle({ ...DEFAULT_SETTINGS, cleanInternalPages: true }, [], now);
-    const parsed = parseConfigBundle(enabled);
+  it('round-trips protection patterns and defaults them for legacy bundles', () => {
+    const custom = createConfigBundle({ ...DEFAULT_SETTINGS, protectedPatterns: ['example.com'] }, [], now);
+    const parsed = parseConfigBundle(JSON.parse(JSON.stringify(custom)));
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.bundle.settings.cleanInternalPages).toBe(true);
+    expect(parsed.bundle.settings.protectedPatterns).toEqual(['example.com']);
+    expect('cleanInternalPages' in parsed.bundle.settings).toBe(false);
 
-    const legacy = JSON.parse(JSON.stringify(enabled)) as { settings: Record<string, unknown> };
-    delete legacy.settings.cleanInternalPages;
+    const legacy = JSON.parse(JSON.stringify(custom)) as { settings: Record<string, unknown> };
+    delete legacy.settings.protectedPatterns;
     const legacyParsed = parseConfigBundle(legacy);
     expect(legacyParsed.ok).toBe(true);
     if (!legacyParsed.ok) return;
-    expect(legacyParsed.bundle.settings.cleanInternalPages).toBe(false);
+    expect(legacyParsed.bundle.settings.protectedPatterns).toEqual([...DEFAULT_PROTECTED_PATTERNS]);
+  });
+
+  it('preserves an intentionally empty protection list', () => {
+    const bundle = createConfigBundle({ ...DEFAULT_SETTINGS, protectedPatterns: [] }, [], now);
+    const parsed = parseConfigBundle(JSON.parse(JSON.stringify(bundle)));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.bundle.settings.protectedPatterns).toEqual([]);
   });
 
   it('rejects values that are not a Tab Dormancy bundle', () => {
@@ -97,6 +106,11 @@ describe('config bundle', () => {
       { ...DEFAULT_SETTINGS, theme: 'sepia' },
       { ...DEFAULT_SETTINGS, language: 'fr' },
       { ...DEFAULT_SETTINGS, activeStrategyId: '' },
+      { ...DEFAULT_SETTINGS, protectedPatterns: ['not a domain'] },
+      {
+        ...DEFAULT_SETTINGS,
+        protectedPatterns: Array.from({ length: LIMITS.maxProtectedPatterns + 1 }, (_, index) => `site${index}.com`),
+      },
     ];
     for (const settings of cases) {
       expect(parseConfigBundle({ ...bundle, settings })).toEqual({ ok: false, issue: 'BAD_SETTINGS' });

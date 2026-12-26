@@ -65,6 +65,8 @@ export const FACT_DEFINITIONS: FactDefinition[] = [
     type: 'boolean',
     operators: ['is'],
   },
+  { key: 'newTabPage', type: 'boolean', operators: ['is'] },
+  { key: 'localFilePage', type: 'boolean', operators: ['is'] },
   {
     key: 'domain',
     type: 'domain',

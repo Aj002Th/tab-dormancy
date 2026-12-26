@@ -1,4 +1,5 @@
 import { TAB_GROUP_ID_NONE } from '../shared/constants';
+import { matchProtection } from '../shared/protection';
 import type { Capabilities, CleanupPlan, PlannedTab, Strategy, TabFacts, TraceNode } from '../shared/types';
 import { buildFacts, managedTabs } from './facts';
 import { evaluateStrategy } from './rules/evaluate';
@@ -10,30 +11,39 @@ export type CleanerInput = {
   strategy: Strategy;
   capabilities: Capabilities;
   now: number;
-  includeInternalPages?: boolean;
+  protectedPatterns?: readonly string[];
 };
 
 export function planCleanup(input: CleanerInput): CleanupPlan {
   const facts = buildFacts(input);
   const managed = managedTabs(input).filter((tab) => typeof tab.id === 'number' && facts.has(tab.id));
   const groups = new Map(input.groups.map((group) => [group.id, group]));
+  const protectedPatterns = input.protectedPatterns ?? [];
   const matched: PlannedTab[] = [];
   const kept: PlannedTab[] = [];
+  let protectedSkipped = 0;
 
   for (const tab of managed) {
     const tabFacts = facts.get(tab.id as number);
     if (!tabFacts) continue;
     const evaluation = evaluateStrategy(input.strategy, tabFacts, input.capabilities);
-    const planned = toPlannedTab(tab, tabFacts, groups, evaluation.trace);
-    if (evaluation.matched) matched.push(planned);
-    else kept.push(planned);
+    const protectedBy = matchProtection(tabFacts.url, tabFacts.domain, protectedPatterns);
+    const planned = toPlannedTab(tab, tabFacts, groups, evaluation.trace, protectedBy);
+    if (evaluation.matched && protectedBy !== null) {
+      kept.push(planned);
+      protectedSkipped += 1;
+    } else if (evaluation.matched) {
+      matched.push(planned);
+    } else {
+      kept.push(planned);
+    }
   }
 
   preserveOnePerWindow(matched, kept, input.tabs, input.windows);
   const order = (a: PlannedTab, b: PlannedTab) => a.windowId - b.windowId || a.index - b.index;
   matched.sort(order);
   kept.sort(order);
-  return { matched, kept, totalManagedTabs: managed.length };
+  return { matched, kept, totalManagedTabs: managed.length, protectedSkipped };
 }
 
 function toPlannedTab(
@@ -41,6 +51,7 @@ function toPlannedTab(
   facts: TabFacts,
   groups: Map<number, chrome.tabGroups.TabGroup>,
   trace: TraceNode[],
+  protectedBy: string | null,
 ): PlannedTab {
   const group = tab.groupId !== TAB_GROUP_ID_NONE ? groups.get(tab.groupId) : undefined;
   return {
@@ -58,6 +69,7 @@ function toPlannedTab(
     sessionId: (tab as chrome.tabs.Tab & { sessionId?: string }).sessionId ?? null,
     facts,
     trace,
+    protectedBy,
   };
 }
 

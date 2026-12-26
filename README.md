@@ -71,8 +71,8 @@ Mark strategies as "quick cleanup" (4 by default, adjustable from 1 to 8 in sett
 
 Beyond the rules themselves, the extension enforces a set of protections that cannot be bypassed:
 
-- Always handles `http:`, `https:`, and `file:` pages. When "Clean browser-internal pages" is enabled in Settings, it also closes safe built-in pages such as new tab, settings, downloads, and the file manager.
-- Skips incognito windows, `devtools://`, extension pages, and internal pages outside that safe list.
+- Handles every tab in normal, non-incognito windows: regular web pages, local files, new tab pages, browser-internal pages, extension pages, `about:`, `view-source:`, `data:`, `blob:` and more all enter rules and the tabs list. Incognito windows and non-normal windows such as popups, apps and DevTools windows are always skipped.
+- The global protection list in Settings intercepts after a rule matches: a protected tab stays open and shows "Protected" with the matched pattern. The default list covers common system and extension pages (visible, editable and resettable in Settings; new tab pages are not protected by default).
 - Keeps at least one tab per window, preferring the active tab, then the most recently accessed tab.
 - Re-reads the tab before closing and confirms that `id`, `windowId`, and URL are unchanged; if anything changed, it skips the tab.
 - Writes the close snapshot to history first; if the write fails, it cancels this cleanup and closes no tabs.
@@ -139,7 +139,7 @@ Click the gear button in the top right of the popup, or "Extension options" on t
 | Tabs | View the current strategy, manageable tabs, match status, fact values, and rule evaluation; filter by window when there are multiple windows, and start cleanup directly |
 | Closed history | Search, filter, bulk restore, delete, or clear history |
 | Strategies | View presets and custom strategies; click a card to view and edit rules, or enable, copy, or delete one |
-| Settings | Adjust interface language, appearance theme, idle cleanup, lock-screen cleanup, cleanup scope, and history retention in groups; import or export settings and custom strategies; restore defaults or discard unsaved changes; a pinned bar at the bottom shows unsaved/saved status, leaving the page confirms unsaved changes, and a failed load can be retried directly |
+| Settings | Adjust interface language, appearance theme, idle cleanup, lock-screen cleanup, protection list, and history retention in groups; import or export settings and custom strategies; restore defaults or discard unsaved changes; a pinned bar at the bottom shows unsaved/saved status, leaving the page confirms unsaved changes, and a failed load can be retried directly |
 | Diagnostics | View the Chrome version and capability support to determine which rules can run; warnings such as paused strategies appear at the top of every page |
 
 ### Editing strategies
@@ -158,6 +158,8 @@ The examples below illustrate rule meaning; configure them with the visual edito
 - **Clean up only during a big sweep**: `totalTabCount > 30 AND lastActiveMinutes > 1440`
 - **Clean up only outside the current window**: `windowFocused is false AND lastActiveMinutes > 1440`
 - **Protect tab groups whose name contains "Work"**: `NOT (grouped AND groupTitle contains "Work")`
+- **Clean only new tab pages**: `newTabPage is true`
+- **Clean only local file pages**: `localFilePage is true`
 
 > If a tab's "last accessed time" is unavailable, all numeric comparisons based on `lastActiveMinutes` are treated as no match to avoid accidental closes.
 
@@ -180,6 +182,8 @@ The examples below illustrate rule meaning; configure them with the visual edito
 | `groupCollapsed` | Boolean | Whether the tab's tab group is collapsed |
 | `windowFocused` | Boolean | Whether the tab's window is focused |
 | `onlyTabInWindow` | Boolean | Whether the tab is the only manageable tab in its window |
+| `newTabPage` | Boolean | Whether this is the browser new tab page (`chrome://newtab`, `edge://newtab`, `chrome-search://local-ntp`…); excludes `about:blank` |
+| `localFilePage` | Boolean | Whether this is a local `file:` page |
 | `domain` | Text | Hostname, for example `mail.google.com` |
 | `url` | Text | Full URL |
 | `title` | Text | Page title |
@@ -187,7 +191,7 @@ The examples below illustrate rule meaning; configure them with the visual edito
 
 `lastActiveMinutes` relies on the browser's `lastAccessed` field; `frozen` requires Chrome 132+; `grouped`, `groupCollapsed`, and `groupTitle` rely on tab group capabilities. Facts that the current browser does not support are disabled in the editor.
 
-"Manageable tabs" means tabs in normal, non-incognito windows whose scheme is `http:`, `https:`, or `file:`, plus — when "Clean browser-internal pages" is enabled in Settings — safe built-in pages such as new tab, settings, downloads, and the file manager. Incognito windows, other browser-internal pages, and extension pages are not counted and will not be closed.
+"Manageable tabs" means every tab with a valid URL in normal, non-incognito windows, including regular web pages, local files, new tab pages, browser-internal pages, extension pages, `about:`, `view-source:`, `data:`, `blob:` and more. Incognito windows, non-normal windows (popups, apps, DevTools windows), and tabs without a URL yet are not counted and will not be closed. The protection list intercepts after rule matching; the default list is visible and editable in Settings and can be restored.
 
 ### Operators
 
@@ -355,7 +359,7 @@ The optional repository variable `EDGE_PUBLISH_NOTES` replaces the default certi
 
 - Listed on Microsoft Edge Add-ons. Package updates are submitted by the release workflow once the Edge API secrets are configured. Not listed on the Chrome Web Store. Installing from a GitHub Release still requires developer mode and does not update automatically.
 - Only supports Chromium browsers such as Chrome / Edge; Firefox / Safari are not supported.
-- Closes tabs rather than putting them into dormancy; restore relies mainly on URLs, and full page state is not guaranteed.
+- Closes tabs rather than putting them into dormancy; restore relies mainly on URLs, and full page state is not guaranteed; pages such as `blob:` that cannot be rebuilt from a URL may fail to restore.
 - No cross-device sync, usage statistics, data export, or analytics dashboard.
 - Does not handle incognito windows.
 - Closed history is retained for 30 days and up to 5,000 entries by default; both can be adjusted in settings.
