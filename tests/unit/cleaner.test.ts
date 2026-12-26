@@ -70,7 +70,7 @@ describe('planCleanup', () => {
     expect(plan.kept[0]?.facts.active).toBe(true);
   });
 
-  it('does not apply the guard when a window has an internal page that cannot close', () => {
+  it('keeps a non-matching internal page and does not apply the guard when another tab stays open', () => {
     const tabs = [tab({ id: 1, lastAccessed: now - 2 * 60 * 60_000 }), tab({ id: 2, url: 'chrome://settings' })];
     const plan = planCleanup({
       tabs,
@@ -81,7 +81,7 @@ describe('planCleanup', () => {
       now,
     });
     expect(plan.matched.map((item) => item.tabId)).toEqual([1]);
-    expect(plan.kept).toHaveLength(0);
+    expect(plan.kept.map((item) => item.tabId)).toEqual([2]);
   });
 
   it('does not match tabs whose last access time is unknown', () => {

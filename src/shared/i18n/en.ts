@@ -113,6 +113,11 @@ export const en: Record<MessageKey, Message> = {
   'facts.windowFocused.description': "Whether the tab's window is focused.",
   'facts.onlyTabInWindow.label': 'Only tab in window',
   'facts.onlyTabInWindow.description': 'Whether this is the only manageable tab in its window.',
+  'facts.newTabPage.label': 'New tab page',
+  'facts.newTabPage.description':
+    'Whether this is the browser new tab page (chrome://newtab, edge://newtab…); excludes about:blank.',
+  'facts.localFilePage.label': 'Local file page',
+  'facts.localFilePage.description': 'Whether this is a local file: page.',
   'facts.domain.label': 'Domain',
   'facts.domain.description': "The URL's host name, such as mail.google.com.",
   'facts.url.label': 'URL',

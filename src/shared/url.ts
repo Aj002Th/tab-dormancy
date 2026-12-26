@@ -1,19 +1,16 @@
-const MANAGED_SCHEMES = new Set(['http:', 'https:', 'file:']);
-
-// Built-in pages that are safe to close and can be reopened by the browser.
-// Other internal pages (extensions, flags, devtools, …) stay out of reach.
-const INTERNAL_PAGES: Record<string, ReadonlySet<string>> = {
-  'chrome:': new Set(['newtab', 'settings', 'downloads', 'file-manager']),
-  'edge:': new Set(['newtab', 'settings', 'downloads']),
-  'chrome-search:': new Set(['local-ntp']),
-};
-
-export function isManageableUrl(raw: string, includeInternalPages = false): boolean {
+export function isNewTabUrl(raw: string): boolean {
   try {
     const url = new URL(raw);
-    if (MANAGED_SCHEMES.has(url.protocol)) return true;
-    if (!includeInternalPages) return false;
-    return INTERNAL_PAGES[url.protocol]?.has(url.hostname) === true;
+    if ((url.protocol === 'chrome:' || url.protocol === 'edge:') && url.hostname === 'newtab') return true;
+    return url.protocol === 'chrome-search:' && url.hostname === 'local-ntp';
+  } catch {
+    return false;
+  }
+}
+
+export function isLocalFileUrl(raw: string): boolean {
+  try {
+    return new URL(raw).protocol === 'file:';
   } catch {
     return false;
   }

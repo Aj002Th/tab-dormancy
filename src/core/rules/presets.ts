@@ -9,6 +9,14 @@ const condition = (id: string, fact: FactKey, op: Operator, value?: FactValue): 
 });
 const not = (id: string, child: Expr): Expr => ({ type: 'not', id, child });
 const all = (id: string, children: Expr[]): Expr => ({ type: 'all', id, children });
+const any = (id: string, children: Expr[]): Expr => ({ type: 'any', id, children });
+
+function webOrFile(prefix: string): Expr {
+  return any(`${prefix}:scope`, [
+    condition(`${prefix}:scope-http`, 'url', 'startsWith', 'http'),
+    condition(`${prefix}:scope-file`, 'localFilePage', 'is', true),
+  ]);
+}
 
 export function createPresetStrategies(now: number): Strategy[] {
   return [
@@ -17,6 +25,7 @@ export function createPresetStrategies(now: number): Strategy[] {
       name: '温和',
       builtin: true,
       expression: all('preset:mild:root', [
+        webOrFile('preset:mild'),
         condition('preset:mild:time', 'lastActiveMinutes', 'gt', 10_080),
         not('preset:mild:pinned', condition('preset:mild:pinned:cond', 'pinned', 'is', true)),
         not('preset:mild:audible', condition('preset:mild:audible:cond', 'audible', 'is', true)),
@@ -33,6 +42,7 @@ export function createPresetStrategies(now: number): Strategy[] {
       name: '标准',
       builtin: true,
       expression: all('preset:standard:root', [
+        webOrFile('preset:standard'),
         condition('preset:standard:time', 'lastActiveMinutes', 'gt', 4_320),
         not('preset:standard:pinned', condition('preset:standard:pinned:cond', 'pinned', 'is', true)),
         not('preset:standard:audible', condition('preset:standard:audible:cond', 'audible', 'is', true)),
@@ -49,6 +59,7 @@ export function createPresetStrategies(now: number): Strategy[] {
       name: '激进',
       builtin: true,
       expression: all('preset:aggressive:root', [
+        webOrFile('preset:aggressive'),
         condition('preset:aggressive:time', 'lastActiveMinutes', 'gt', 1_440),
         not('preset:aggressive:pinned', condition('preset:aggressive:pinned:cond', 'pinned', 'is', true)),
         not('preset:aggressive:audible', condition('preset:aggressive:audible:cond', 'audible', 'is', true)),

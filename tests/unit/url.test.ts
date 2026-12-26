@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { domainMatches, domainOf, globMatches, isManageableUrl, normalizeDomain } from '../../src/shared/url';
+import {
+  domainMatches,
+  domainOf,
+  globMatches,
+  isLocalFileUrl,
+  isNewTabUrl,
+  normalizeDomain,
+} from '../../src/shared/url';
 
 describe('url helpers', () => {
   it('extracts hostnames and rejects non-http schemes for domain rules', () => {
@@ -8,25 +15,20 @@ describe('url helpers', () => {
     expect(domainOf('not a url')).toBe('');
   });
 
-  it('only manages http, https and file urls', () => {
-    expect(isManageableUrl('https://example.com')).toBe(true);
-    expect(isManageableUrl('http://example.com')).toBe(true);
-    expect(isManageableUrl('file:///tmp/a.html')).toBe(true);
-    expect(isManageableUrl('chrome://settings')).toBe(false);
-    expect(isManageableUrl('devtools://devtools/bundled/inspector.html')).toBe(false);
-    expect(isManageableUrl('about:blank')).toBe(false);
+  it('recognizes browser new tab pages without about:blank', () => {
+    expect(isNewTabUrl('chrome://newtab/')).toBe(true);
+    expect(isNewTabUrl('chrome://newtab')).toBe(true);
+    expect(isNewTabUrl('edge://newtab/')).toBe(true);
+    expect(isNewTabUrl('chrome-search://local-ntp/local-ntp.html')).toBe(true);
+    expect(isNewTabUrl('about:blank')).toBe(false);
+    expect(isNewTabUrl('chrome://settings')).toBe(false);
+    expect(isNewTabUrl('not a url')).toBe(false);
   });
 
-  it('manages selected internal pages only when enabled', () => {
-    expect(isManageableUrl('chrome://newtab/', true)).toBe(true);
-    expect(isManageableUrl('chrome://settings/profiles', true)).toBe(true);
-    expect(isManageableUrl('edge://downloads/', true)).toBe(true);
-    expect(isManageableUrl('chrome://file-manager/', true)).toBe(true);
-    expect(isManageableUrl('chrome-search://local-ntp/local-ntp.html', true)).toBe(true);
-    expect(isManageableUrl('chrome://extensions', true)).toBe(false);
-    expect(isManageableUrl('chrome://flags', true)).toBe(false);
-    expect(isManageableUrl('edge://extensions', true)).toBe(false);
-    expect(isManageableUrl('chrome://settings', false)).toBe(false);
+  it('recognizes local file urls', () => {
+    expect(isLocalFileUrl('file:///tmp/a.html')).toBe(true);
+    expect(isLocalFileUrl('https://example.com')).toBe(false);
+    expect(isLocalFileUrl('not a url')).toBe(false);
   });
 
   it('matches a domain and its subdomains but not lookalikes', () => {

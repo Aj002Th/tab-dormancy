@@ -53,22 +53,39 @@ describe('buildFacts', () => {
     expect(facts.get(3)?.lastActiveMinutes).toBe(0);
   });
 
-  it('ignores internal pages and incognito windows', () => {
-    const tabs = [tab({ id: 1, url: 'chrome://settings' }), tab({ id: 2, windowId: 2 })];
-    const windows = [window({ id: 1 }), window({ id: 2, incognito: true })];
-    expect(managedTabs({ tabs, windows }).map((item) => item.id)).toEqual([]);
-    expect(buildFacts({ tabs, windows, groups: [], now }).size).toBe(0);
-  });
-
-  it('includes only safe internal pages when enabled', () => {
+  it('manages every tab in normal non-incognito windows with a URL', () => {
     const tabs = [
-      tab({ id: 1, url: 'chrome://settings/profiles' }),
+      tab({ id: 1, url: 'chrome://settings' }),
       tab({ id: 2, url: 'chrome://extensions' }),
       tab({ id: 3, url: 'file:///tmp/report.html' }),
       tab({ id: 4, url: 'https://example.com/a' }),
+      tab({ id: 5, url: 'about:blank' }),
+      tab({ id: 6, windowId: 2 }),
+      tab({ id: 7, windowId: 3 }),
+      tab({ id: 8, url: undefined, pendingUrl: undefined }),
     ];
-    const windows = [window({})];
-    expect(managedTabs({ tabs, windows, includeInternalPages: true }).map((item) => item.id)).toEqual([1, 3, 4]);
-    expect(buildFacts({ tabs, windows, groups: [], now, includeInternalPages: true }).size).toBe(3);
+    const windows = [window({ id: 1 }), window({ id: 2, incognito: true }), window({ id: 3, type: 'popup' })];
+    expect(managedTabs({ tabs, windows }).map((item) => item.id)).toEqual([1, 2, 3, 4, 5]);
+    expect(buildFacts({ tabs, windows, groups: [], now }).size).toBe(5);
+  });
+
+  it('builds new tab and local file page facts', () => {
+    const tabs = [
+      tab({ id: 1, url: 'chrome://newtab/' }),
+      tab({ id: 2, url: 'edge://newtab/' }),
+      tab({ id: 3, url: 'chrome-search://local-ntp/local-ntp.html' }),
+      tab({ id: 4, url: 'about:blank' }),
+      tab({ id: 5, url: 'file:///tmp/report.html' }),
+      tab({ id: 6, url: 'https://example.com/a' }),
+    ];
+    const facts = buildFacts({ tabs, windows: [window({})], groups: [], now });
+    expect(facts.get(1)?.newTabPage).toBe(true);
+    expect(facts.get(2)?.newTabPage).toBe(true);
+    expect(facts.get(3)?.newTabPage).toBe(true);
+    expect(facts.get(4)?.newTabPage).toBe(false);
+    expect(facts.get(5)?.newTabPage).toBe(false);
+    expect(facts.get(5)?.localFilePage).toBe(true);
+    expect(facts.get(1)?.localFilePage).toBe(false);
+    expect(facts.get(6)?.localFilePage).toBe(false);
   });
 });

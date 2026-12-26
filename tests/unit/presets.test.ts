@@ -27,6 +27,8 @@ function staleFacts(overrides: Partial<TabFacts> = {}): TabFacts {
     windowFocused: true,
     onlyTabInWindow: false,
     groupTitle: '',
+    newTabPage: false,
+    localFilePage: false,
     ...overrides,
   };
 }
@@ -150,6 +152,18 @@ describe('presets', () => {
     it('standard does not match a stale grouped tab', () => {
       const result = evaluateStrategy(standard, staleFacts({ grouped: true }), caps);
       expect(result.matched).toBe(false);
+    });
+
+    it('does not match stale browser internal pages', () => {
+      const internal = staleFacts({ url: 'chrome://settings', domain: 'settings' });
+      expect(evaluateStrategy(mild, internal, caps).matched).toBe(false);
+      expect(evaluateStrategy(standard, internal, caps).matched).toBe(false);
+      expect(evaluateStrategy(aggressive, internal, caps).matched).toBe(false);
+    });
+
+    it('matches stale local file pages', () => {
+      const file = staleFacts({ url: 'file:///tmp/old.html', domain: '', localFilePage: true });
+      expect(evaluateStrategy(mild, file, caps).matched).toBe(true);
     });
 
     it('mild does not match a stale grouped tab', () => {

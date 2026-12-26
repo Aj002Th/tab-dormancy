@@ -133,7 +133,7 @@ export class TabDormancyService {
 
   async previewCleanup(): Promise<CleanupPreview> {
     await this.bootstrap();
-    const { active, caps, settings } = await this.activeStrategy();
+    const { active, caps } = await this.activeStrategy();
     this.assertUsable(active, caps);
     const [tabs, windows, groups] = await Promise.all([
       this.deps.browser.queryTabs(),
@@ -147,7 +147,6 @@ export class TabDormancyService {
       strategy: active,
       capabilities: caps,
       now: this.deps.now(),
-      includeInternalPages: settings.cleanInternalPages,
     });
     return {
       matched: plan.matched.length,
@@ -171,7 +170,6 @@ export class TabDormancyService {
       );
     }
     this.assertUsable(strategy, caps);
-    const settings = await this.deps.repo.getSettings();
     const [tabs, windows, groups] = await Promise.all([
       this.deps.browser.queryTabs(),
       this.deps.browser.getWindows(),
@@ -184,7 +182,6 @@ export class TabDormancyService {
       strategy,
       capabilities: caps,
       now: this.deps.now(),
-      includeInternalPages: settings.cleanInternalPages,
     });
     return {
       matched: plan.matched.length,
@@ -227,7 +224,6 @@ export class TabDormancyService {
         strategy,
         capabilities: caps,
         now: this.deps.now(),
-        includeInternalPages: settings.cleanInternalPages,
       });
       return { strategyId: strategy.id, name: strategy.name, matched: plan.matched.length, status };
     });
@@ -235,7 +231,7 @@ export class TabDormancyService {
 
   async listTabs(): Promise<TabListItem[]> {
     await this.bootstrap();
-    const { active, caps, settings } = await this.activeStrategy();
+    const { active, caps } = await this.activeStrategy();
     const [tabs, windows, groups] = await Promise.all([
       this.deps.browser.queryTabs(),
       this.deps.browser.getWindows(),
@@ -246,10 +242,9 @@ export class TabDormancyService {
       windows,
       groups,
       now: this.deps.now(),
-      includeInternalPages: settings.cleanInternalPages,
     });
     const disabled = unsupportedFacts(active.expression, caps).length > 0;
-    return managedTabs({ tabs, windows, includeInternalPages: settings.cleanInternalPages }).flatMap((tab) => {
+    return managedTabs({ tabs, windows }).flatMap((tab) => {
       const fact = facts.get(tab.id as number);
       if (!fact) return [];
       const evaluation = disabled ? { matched: false, trace: [] } : evaluateStrategy(active, fact, caps);
@@ -266,7 +261,7 @@ export class TabDormancyService {
 
     try {
       if (!(await this.acquireLock(runId))) throw new AppError('BUSY', t('errors.busy'));
-      const { active, caps, settings, strategies } = await this.activeStrategy();
+      const { active, caps, strategies } = await this.activeStrategy();
       const strategy = strategyId === undefined ? active : requireStrategy(strategies, strategyId);
       this.assertUsable(strategy, caps);
 
@@ -282,7 +277,6 @@ export class TabDormancyService {
         strategy,
         capabilities: caps,
         now: this.deps.now(),
-        includeInternalPages: settings.cleanInternalPages,
       });
 
       if (plan.matched.length === 0) {

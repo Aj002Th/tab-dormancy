@@ -14,6 +14,8 @@ export type FactKey =
   | 'groupCollapsed'
   | 'windowFocused'
   | 'onlyTabInWindow'
+  | 'newTabPage'
+  | 'localFilePage'
   | 'domain'
   | 'url'
   | 'title'
@@ -107,6 +109,8 @@ export type TabFacts = {
   groupCollapsed: boolean;
   windowFocused: boolean;
   onlyTabInWindow: boolean;
+  newTabPage: boolean;
+  localFilePage: boolean;
   groupTitle: string;
 };
 

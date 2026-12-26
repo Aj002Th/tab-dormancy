@@ -35,7 +35,7 @@ describe('strategy summary', () => {
   it('summarizes preset strategies without raw minutes or duplicated booleans', () => {
     const [mild, standard, aggressive] = createPresetStrategies(0);
     expect(expressionSummary(defined(mild).expression, 'zh')).toBe(
-      '距最后访问 大于 7 天 且 非（已固定） 且 非（正在播放声音） 且 非（当前激活） 且 非（在标签组中）',
+      'URL 开头是 http 或 本地文件页 且 距最后访问 大于 7 天 且 非（已固定） 且 非（正在播放声音） 且 非（当前激活） 且 非（在标签组中）',
     );
     expect(expressionSummary(defined(standard).expression, 'zh')).toContain('距最后访问 大于 3 天');
     expect(expressionSummary(defined(aggressive).expression, 'zh')).toContain('距最后访问 大于 1 天');
@@ -44,7 +44,7 @@ describe('strategy summary', () => {
   it('localizes preset strategies in English', () => {
     const [mild, standard, aggressive] = createPresetStrategies(0);
     expect(expressionSummary(defined(mild).expression, 'en')).toBe(
-      'Time since last visit is greater than 7 days and Not (Pinned) and Not (Playing audio) and Not (Active) and Not (In a tab group)',
+      'URL starts with http or Local file page and Time since last visit is greater than 7 days and Not (Pinned) and Not (Playing audio) and Not (Active) and Not (In a tab group)',
     );
     expect(expressionSummary(defined(standard).expression, 'en')).toContain(
       'Time since last visit is greater than 3 days',
@@ -98,15 +98,14 @@ describe('strategy card summary', () => {
 
     expect(standardSummary.primary).toBe('超过 3 天未访问');
     expect(standardSummary.groups).toEqual([
+      { label: 'together', tags: ['URL 开头是 http 或 本地文件页'], hidden: 0 },
       { label: 'exclude', tags: ['已固定', '播放中', '当前激活', '标签组中'], hidden: 0 },
     ]);
     expect(standardSummary.full).toBe(expressionSummary(defined(standard).expression, 'zh'));
     expect(strategyCardSummary(defined(mild).expression, 'zh').primary).toBe('超过 7 天未访问');
-    expect(strategyCardSummary(defined(aggressive).expression, 'zh').groups[0]?.tags).toEqual([
-      '已固定',
-      '播放中',
-      '当前激活',
-    ]);
+    expect(
+      strategyCardSummary(defined(aggressive).expression, 'zh').groups.find((group) => group.label === 'exclude')?.tags,
+    ).toEqual(['已固定', '播放中', '当前激活']);
   });
 
   it('turns presets into English primary conditions and exclusion tags', () => {
@@ -115,14 +114,13 @@ describe('strategy card summary', () => {
 
     expect(standardSummary.primary).toBe('Not visited for over 3 days');
     expect(standardSummary.groups).toEqual([
+      { label: 'together', tags: ['URL starts with http or Local file page'], hidden: 0 },
       { label: 'exclude', tags: ['Pinned', 'Playing', 'Active', 'Grouped'], hidden: 0 },
     ]);
     expect(strategyCardSummary(defined(mild).expression, 'en').primary).toBe('Not visited for over 7 days');
-    expect(strategyCardSummary(defined(aggressive).expression, 'en').groups[0]?.tags).toEqual([
-      'Pinned',
-      'Playing',
-      'Active',
-    ]);
+    expect(
+      strategyCardSummary(defined(aggressive).expression, 'en').groups.find((group) => group.label === 'exclude')?.tags,
+    ).toEqual(['Pinned', 'Playing', 'Active']);
   });
 
   it('keeps a time condition as the headline when other requirements exist', () => {
