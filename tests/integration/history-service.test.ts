@@ -126,6 +126,28 @@ describe('history service', () => {
     expect((await browser.queryTabs()).some((tab) => tab.url === 'https://example.com/b')).toBe(true);
   });
 
+  it('restores new tab records as fresh new tabs in the current window', async () => {
+    const { browser, service } = await setup([record('n', { url: 'chrome://newtab/' })]);
+    const spy = vi.spyOn(browser, 'createTab');
+    const result = await service.restoreHistory(['n'], { mode: 'current-window', complete: false });
+    expect(result.restored).toBe(1);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0]?.[0].url).toBeUndefined();
+    expect((await browser.queryTabs()).some((tab) => tab.url === 'about:blank')).toBe(true);
+  });
+
+  it('creates a window for new tab records without passing the new tab url', async () => {
+    const { browser, service } = await setup([record('n', { url: 'chrome://newtab/' })]);
+    const windowSpy = vi.spyOn(browser, 'createWindow');
+    const tabSpy = vi.spyOn(browser, 'createTab');
+    const result = await service.restoreHistory(['n'], { mode: 'original-window-groups', complete: false });
+    expect(result.restored).toBe(1);
+    expect(windowSpy).toHaveBeenCalledWith({ focused: false });
+    expect(tabSpy).not.toHaveBeenCalled();
+    const created = browser.windows.at(-1);
+    expect(browser.tabs.filter((tab) => tab.windowId === created?.id)).toHaveLength(1);
+  });
+
   it('keeps original window placement ahead of complete restore', async () => {
     const { browser, service } = await setup([
       record('a', { sessionId: 'session-1' }),

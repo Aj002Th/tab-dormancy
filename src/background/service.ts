@@ -40,6 +40,7 @@ import type {
   TabListItem,
   Trigger,
 } from '../shared/types';
+import { isNewTabUrl } from '../shared/url';
 
 export type ServiceDeps = {
   browser: Browser;
@@ -524,7 +525,10 @@ export class TabDormancyService {
         const first = group.records[0];
         if (!first) continue;
         try {
-          const created = await this.deps.browser.createWindow({ url: first.url, focused: false });
+          const createData: chrome.windows.CreateData = isNewTabUrl(first.url)
+            ? { focused: false }
+            : { url: first.url, focused: false };
+          const created = await this.deps.browser.createWindow(createData);
           windowId = created.id;
           const createdTabId = created.tabs?.[0]?.id;
           if (createdTabId !== undefined) restored.set(first.id, createdTabId);
@@ -605,6 +609,13 @@ export class TabDormancyService {
     options: RestoreOptions,
     windowId: number | undefined,
   ): Promise<chrome.tabs.Tab | undefined> {
+    if (isNewTabUrl(record.url)) {
+      return this.deps.browser.createTab({
+        active: false,
+        pinned: record.pinned,
+        ...(windowId !== undefined ? { windowId } : {}),
+      });
+    }
     if (options.complete && options.mode === 'current-window' && record.sessionId) {
       try {
         const session = await this.deps.browser.restoreSession(record.sessionId);
