@@ -17,7 +17,7 @@ const snapshot = {
     quickCleanupLimit: 4,
     theme: 'system',
     language: 'zh',
-    cleanInternalPages: false,
+    protectedPatterns: [],
   },
   strategies: [
     {

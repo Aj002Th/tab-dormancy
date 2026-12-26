@@ -72,7 +72,7 @@ export type Settings = {
   quickCleanupLimit: number;
   theme: Theme;
   language: Language;
-  cleanInternalPages: boolean;
+  protectedPatterns: string[];
 };
 
 export type SettingsPatch = Partial<Omit<Settings, 'activeStrategyId' | 'quickStrategyIds'>>;

@@ -1,5 +1,6 @@
-import { DEFAULT_SETTINGS, LIMITS } from '../shared/constants';
+import { DEFAULT_PROTECTED_PATTERNS, DEFAULT_SETTINGS, LIMITS } from '../shared/constants';
 import { isLanguage } from '../shared/language';
+import { isValidProtectedPattern, normalizeProtectedPatterns } from '../shared/protection';
 import { isTheme } from '../shared/theme';
 import type { ConfigBundle, Expr, Settings, Strategy } from '../shared/types';
 import { validateExpr } from './rules/validate';
@@ -85,8 +86,8 @@ function parseSettings(value: unknown): Settings | null {
     return null;
   }
   if (!isTheme(value.theme) || !isLanguage(value.language)) return null;
-  const cleanInternalPages = value.cleanInternalPages === undefined ? false : value.cleanInternalPages;
-  if (typeof cleanInternalPages !== 'boolean') return null;
+  const protectedPatterns = parseProtectedPatterns(value.protectedPatterns);
+  if (!protectedPatterns) return null;
   const quick = value.quickStrategyIds === undefined ? [] : parseQuickIds(value.quickStrategyIds);
   if (!quick) return null;
   const quickLimit =
@@ -111,8 +112,17 @@ function parseSettings(value: unknown): Settings | null {
     quickCleanupLimit: quickLimit,
     theme: value.theme,
     language: value.language,
-    cleanInternalPages,
+    protectedPatterns,
   };
+}
+
+function parseProtectedPatterns(value: unknown): string[] | null {
+  if (value === undefined) return [...DEFAULT_PROTECTED_PATTERNS];
+  if (!Array.isArray(value) || value.length > LIMITS.maxProtectedPatterns) return null;
+  if (!value.every((item): item is string => typeof item === 'string' && isValidProtectedPattern(item))) {
+    return null;
+  }
+  return normalizeProtectedPatterns(value);
 }
 
 function parseQuickIds(value: unknown): string[] | null {

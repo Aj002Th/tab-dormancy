@@ -17,6 +17,7 @@ import { AppError } from '../shared/errors';
 import { setLocale, t } from '../shared/i18n';
 import { browserLanguages, isLanguage, resolveLocale } from '../shared/language';
 import type { StrategyPreview } from '../shared/messages';
+import { isValidProtectedPattern, normalizeProtectedPatterns } from '../shared/protection';
 import { isTheme } from '../shared/theme';
 import type {
   Capabilities,
@@ -856,9 +857,14 @@ export class TabDormancyService {
     if (typeof next.lockCleanupEnabled !== 'boolean') {
       throw new AppError('INVALID_SETTINGS', t('errors.invalidLockSettings'));
     }
-    if (typeof next.cleanInternalPages !== 'boolean') {
+    if (
+      !Array.isArray(next.protectedPatterns) ||
+      next.protectedPatterns.length > LIMITS.maxProtectedPatterns ||
+      next.protectedPatterns.some((pattern) => typeof pattern !== 'string' || !isValidProtectedPattern(pattern))
+    ) {
       throw new AppError('INVALID_SETTINGS', t('errors.INVALID_SETTINGS'));
     }
+    next.protectedPatterns = normalizeProtectedPatterns(next.protectedPatterns);
     if (!isTheme(next.theme)) {
       throw new AppError('INVALID_SETTINGS', t('errors.invalidTheme'));
     }

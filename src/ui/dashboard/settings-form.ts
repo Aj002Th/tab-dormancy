@@ -1,6 +1,7 @@
 import { LIMITS } from '../../shared/constants';
 import { t } from '../../shared/i18n';
 import { isLanguage } from '../../shared/language';
+import { isValidProtectedPattern, normalizeProtectedPatterns } from '../../shared/protection';
 import { isTheme } from '../../shared/theme';
 import type { Language, Settings, SettingsPatch, Theme } from '../../shared/types';
 
@@ -13,7 +14,7 @@ export type SettingsForm = {
   quickCleanupLimit: string;
   theme: Theme;
   language: Language;
-  cleanInternalPages: boolean;
+  protectedPatterns: string;
 };
 
 export function toSettingsForm(settings: Settings): SettingsForm {
@@ -26,7 +27,7 @@ export function toSettingsForm(settings: Settings): SettingsForm {
     quickCleanupLimit: String(settings.quickCleanupLimit),
     theme: settings.theme,
     language: settings.language,
-    cleanInternalPages: settings.cleanInternalPages,
+    protectedPatterns: settings.protectedPatterns.join('\n'),
   };
 }
 
@@ -73,6 +74,25 @@ export function validateSettingsForm(form: SettingsForm): SettingsValidation {
     errors.quickCleanupLimit = t('errors.invalidQuickLimit');
   }
 
+  let protectedPatterns: string[] = [];
+  let protectedError: string | null = null;
+  const rawLines = form.protectedPatterns.split(/\r?\n/);
+  for (let index = 0; index < rawLines.length; index += 1) {
+    const line = rawLines[index]?.trim() ?? '';
+    if (!line) continue;
+    if (!isValidProtectedPattern(line)) {
+      protectedError = t('errors.invalidProtectedPattern', { line: String(index + 1) });
+      break;
+    }
+  }
+  if (!protectedError) {
+    protectedPatterns = normalizeProtectedPatterns(rawLines);
+    if (protectedPatterns.length > LIMITS.maxProtectedPatterns) {
+      protectedError = t('errors.tooManyProtectedPatterns', { max: LIMITS.maxProtectedPatterns });
+    }
+  }
+  if (protectedError) errors.protectedPatterns = protectedError;
+
   if (
     Object.keys(errors).length > 0 ||
     idle === null ||
@@ -94,7 +114,7 @@ export function validateSettingsForm(form: SettingsForm): SettingsValidation {
       quickCleanupLimit: quickLimit,
       theme: form.theme,
       language: form.language,
-      cleanInternalPages: form.cleanInternalPages,
+      protectedPatterns,
     },
     errors,
   };
@@ -120,7 +140,7 @@ export function isSettingsDirty(form: SettingsForm, saved: Settings): boolean {
     form.quickCleanupLimit !== savedForm.quickCleanupLimit ||
     form.theme !== savedForm.theme ||
     form.language !== savedForm.language ||
-    form.cleanInternalPages !== savedForm.cleanInternalPages
+    form.protectedPatterns !== savedForm.protectedPatterns
   );
 }
 

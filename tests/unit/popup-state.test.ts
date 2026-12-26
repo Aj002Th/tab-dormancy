@@ -14,7 +14,7 @@ const snapshot: StateSnapshot = {
     quickCleanupLimit: 4,
     theme: 'system',
     language: 'system',
-    cleanInternalPages: false,
+    protectedPatterns: [],
   },
   strategies: [],
   activeStrategy: {

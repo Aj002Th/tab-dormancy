@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Repo } from '../../src/platform/storage';
-import { DEFAULT_SETTINGS, STORAGE_KEYS } from '../../src/shared/constants';
+import { DEFAULT_PROTECTED_PATTERNS, DEFAULT_SETTINGS, STORAGE_KEYS } from '../../src/shared/constants';
 import type { ClosedTabRecord, ClosedTabSummary, Strategy } from '../../src/shared/types';
 import { MemoryStorage } from '../helpers/memory-storage';
 
@@ -77,12 +77,28 @@ describe('Repo', () => {
       quickCleanupLimit: 4,
       theme: 'system',
       language: 'system',
-      cleanInternalPages: false,
+      protectedPatterns: [...DEFAULT_PROTECTED_PATTERNS],
     };
     expect(await store.getSettings()).toEqual(migrated);
     expect((await local.get(STORAGE_KEYS.settings))[STORAGE_KEYS.settings]).toEqual(migrated);
     const keys = Object.keys(local.data).filter((key) => key.startsWith(STORAGE_KEYS.chaosPrefix));
     expect(keys).toHaveLength(0);
+  });
+
+  it('preserves an intentionally empty protection list', async () => {
+    const { local, repo: store } = repo();
+    await local.set({ [STORAGE_KEYS.settings]: { ...DEFAULT_SETTINGS, protectedPatterns: [] } });
+    expect((await store.getSettings()).protectedPatterns).toEqual([]);
+  });
+
+  it('repairs a malformed protection list without resetting other settings', async () => {
+    const { local, repo: store } = repo();
+    await local.set({
+      [STORAGE_KEYS.settings]: { ...DEFAULT_SETTINGS, theme: 'dark', protectedPatterns: ['not a domain'] },
+    });
+    const settings = await store.getSettings();
+    expect(settings.protectedPatterns).toEqual([...DEFAULT_PROTECTED_PATTERNS]);
+    expect(settings.theme).toBe('dark');
   });
 
   it('normalizes unsupported themes to system', async () => {

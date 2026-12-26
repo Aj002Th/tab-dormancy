@@ -60,7 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quickCleanupLimit: 4,
   theme: DEFAULT_THEME,
   language: DEFAULT_LANGUAGE,
-  cleanInternalPages: false,
+  protectedPatterns: [...DEFAULT_PROTECTED_PATTERNS],
 };
 
 export const LIMITS = {

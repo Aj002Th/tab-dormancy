@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { LIMITS } from '../../src/shared/constants';
 import { setLocale } from '../../src/shared/i18n';
 import type { Settings, SettingsPatch } from '../../src/shared/types';
 import {
@@ -24,7 +25,7 @@ const saved: Settings = {
   quickCleanupLimit: 4,
   theme: 'system',
   language: 'system',
-  cleanInternalPages: false,
+  protectedPatterns: ['example.com', 'chrome://settings*'],
 };
 
 function form(patch: Partial<SettingsForm> = {}): SettingsForm {
@@ -42,7 +43,7 @@ describe('settings form', () => {
       quickCleanupLimit: '4',
       theme: 'system',
       language: 'system',
-      cleanInternalPages: false,
+      protectedPatterns: 'example.com\nchrome://settings*',
     });
   });
 
@@ -57,7 +58,7 @@ describe('settings form', () => {
         quickCleanupLimit: '4',
         theme: 'dark',
         language: 'system',
-        cleanInternalPages: true,
+        protectedPatterns: 'example.com\nchrome://settings*',
       }),
     ).toEqual({
       patch: {
@@ -69,8 +70,28 @@ describe('settings form', () => {
         quickCleanupLimit: 4,
         theme: 'dark',
         language: 'system',
-        cleanInternalPages: true,
+        protectedPatterns: ['example.com', 'chrome://settings*'],
       },
+    });
+  });
+
+  it('trims, drops blanks and deduplicates protection patterns', () => {
+    const parsed = parseSettingsForm(form({ protectedPatterns: ' company.com \n\nCompany.com\nchrome://settings* ' }));
+    expect('patch' in parsed && parsed.patch.protectedPatterns).toEqual(['company.com', 'chrome://settings*']);
+  });
+
+  it('rejects invalid protection patterns with a line number', () => {
+    expect(parseSettingsForm(form({ protectedPatterns: 'example.com\nnot a domain' }))).toEqual({
+      error: '保护名单第 2 行无效',
+    });
+  });
+
+  it('rejects more protection patterns than the limit', () => {
+    const tooMany = Array.from({ length: LIMITS.maxProtectedPatterns + 1 }, (_, index) => `site${index}.com`).join(
+      '\n',
+    );
+    expect(parseSettingsForm(form({ protectedPatterns: tooMany }))).toEqual({
+      error: `保护名单最多 ${LIMITS.maxProtectedPatterns} 条`,
     });
   });
 
@@ -116,6 +137,9 @@ describe('settings form', () => {
       expect(parseSettingsForm(form({ language: 'fr' as SettingsForm['language'] }))).toEqual({
         error: 'Invalid interface language',
       });
+      expect(parseSettingsForm(form({ protectedPatterns: 'not a domain' }))).toEqual({
+        error: 'Invalid protection pattern on line 1',
+      });
     } finally {
       setLocale('zh');
     }
@@ -156,7 +180,7 @@ describe('settings form', () => {
     expect(isSettingsDirty(form({ historyMaxRecords: '120' }), saved)).toBe(true);
     expect(isSettingsDirty(form({ theme: 'dark' }), saved)).toBe(true);
     expect(isSettingsDirty(form({ language: 'en' }), saved)).toBe(true);
-    expect(isSettingsDirty(form({ cleanInternalPages: true }), saved)).toBe(true);
+    expect(isSettingsDirty(form({ protectedPatterns: 'example.com' }), saved)).toBe(true);
   });
 
   it('ignores the active strategy when comparing settings', () => {

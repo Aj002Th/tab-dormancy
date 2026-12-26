@@ -78,6 +78,8 @@ export const en: Record<MessageKey, Message> = {
   'errors.invalidLanguage': 'Invalid interface language',
   'errors.invalidTheme': 'Invalid appearance theme',
   'errors.invalidMaxRecords': 'History must keep between 1 and {max} records',
+  'errors.invalidProtectedPattern': 'Invalid protection pattern on line {line}',
+  'errors.tooManyProtectedPatterns': 'Protection list can contain at most {max} entries',
   'errors.configBadFormat': 'This file is not a Tab Dormancy configuration',
   'errors.configVersion': 'This configuration was created by a newer version of Tab Dormancy',
   'errors.configSettings': 'The configuration contains invalid settings',
@@ -277,11 +279,14 @@ export const en: Record<MessageKey, Message> = {
   'settings.lockEnabledHelp': 'When off, locking will not trigger cleanup.',
   'settings.lockDelay': 'Delay after locking (minutes)',
   'settings.lockDelayHelp': 'Set to 0 to run immediately after locking.',
-  'settings.scope': 'Cleanup scope',
-  'settings.scopeHelp': 'Choose which kinds of pages cleanup is allowed to close.',
-  'settings.cleanInternalPages': 'Also close browser-internal pages',
-  'settings.cleanInternalPagesHelp':
-    'Includes new tab, settings, downloads and file manager pages. Regular web pages and local file pages are always in scope. Off by default.',
+  'settings.protection': 'Protection list',
+  'settings.protectionHelp': 'Tabs matching cleanup rules are still kept when protected.',
+  'settings.protectedPatterns': 'Protected pages',
+  'settings.protectedPatternsHelp':
+    'One per line. A bare domain matches the domain and its subdomains; URL globs support * and ?, such as *://*.bank.com/* or chrome://settings*.',
+  'settings.protectedReset': 'Restore default list',
+  'settings.protectionAlwaysNote':
+    'Always skipped: incognito windows and non-normal windows such as popups, apps and DevTools.',
   'settings.history': 'Closed history',
   'settings.historyHelp': 'Records closed tabs. Restoring does not remove records.',
   'settings.retentionDays': 'Retention (days)',

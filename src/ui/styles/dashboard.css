@@ -1436,7 +1436,20 @@
   font-size: 13px;
 }
 
-.settings-field > span:first-child {
+.settings-field > span:first-child,
+.settings-field > .settings-field-label {
+  padding-left: 14px;
+}
+
+.settings-field .protected-patterns {
+  min-height: 180px;
+  resize: vertical;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  line-height: 1.5;
+}
+
+.settings-always-note {
+  margin: 0;
   padding-left: 14px;
 }
 
