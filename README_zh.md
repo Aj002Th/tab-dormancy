@@ -10,6 +10,12 @@ Tab Dormancy 是一个只做标签页清理的 Chrome / Edge 扩展。它不按�
 
 已上架 Microsoft Edge Add-ons，同时也通过 GitHub Releases 分发。尚未上架 Chrome Web Store。
 
+## 截图
+
+| 标签页 | 策略编辑 | 关闭历史 |
+| --- | --- | --- |
+| ![标签页](docs/screenshots/zh/tabs.png) | ![策略编辑](docs/screenshots/zh/strategies.png) | ![关闭历史](docs/screenshots/zh/history.png) |
+
 ## 它解决什么问题
 
 浏览器用久了，标签页会越开越多：查资料留下的页面、临时打开又忘记关闭的页面、几天没再看过的文章。手动整理很麻烦，全部关闭又可能丢掉正在处理的内容。
@@ -355,9 +361,23 @@ GitHub Release 创建后，同一个 workflow 会把 ZIP 提交到 Microsoft Edg
 
 可选的仓库变量 `EDGE_PUBLISH_NOTES` 会替换默认的审核说明。三个 secret 都没有设置时，workflow 会跳过商店更新，GitHub Release 仍然成功。只设置了其中部分时，workflow 会失败。上传的版本必须高于商店里的当前版本，并且不能有另一个提交正在审核。
 
+### Chrome Web Store
+
+GitHub Release 创建后，同一个 workflow 会把 ZIP 上传到 Chrome Web Store 并提交新版本审核。workflow 成功只表示 Chrome Web Store API 接受了提交；Chrome 仍会审核，可能需要几天到几周，并不会立刻对用户公开。这个 API 只更新扩展包，商店描述、截图、隐私声明和可见性仍保持开发者后台里的现有内容。
+
+在 Google Cloud 创建服务账号、为项目启用 **Chrome Web Store API**，并在 Chrome Web Store 开发者后台的 **Account（账号）** 页面添加服务账号邮箱，然后在仓库里添加这些 secret：
+
+| Secret | 内容 |
+|---|---|
+| `CHROME_PUBLISHER_ID` | Chrome Web Store 开发者后台里的 Publisher ID |
+| `CHROME_EXTENSION_ID` | 开发者后台中的扩展 Item ID |
+| `CHROME_SERVICE_ACCOUNT_JSON` | 服务账号 JSON key 文件的完整内容 |
+
+发布者 Google 账号必须已开启两步验证。三个 secret 都没有设置时，workflow 会跳过 Chrome Web Store 更新，GitHub Release 仍然成功。只设置了其中部分时，workflow 会失败。上传的版本必须高于商店里的当前版本，并且不能有另一个提交正在审核。
+
 ## 当前限制
 
-- 已上架 Microsoft Edge Add-ons。配置 Edge API secret 后，发布 workflow 会自动提交扩展包更新。尚未上架 Chrome Web Store。从 GitHub Release 安装仍需要开发者模式，且不会自动更新。
+- 已上架 Microsoft Edge Add-ons；Chrome Web Store 商品正在审核中。配置 Edge 或 Chrome Web Store API secret 后，发布 workflow 会自动提交扩展包更新。从 GitHub Release 安装仍需要开发者模式，且不会自动更新。
 - 只支持 Chrome / Edge 等 Chromium 浏览器，不支持 Firefox / Safari。
 - 关闭的是标签页，不是休眠；恢复主要依赖 URL，完整页面状态不保证；`blob:` 等无法按 URL 重建的页面恢复时可能失败。
 - 不做跨设备同步、使用统计、数据导出或分析看板。

@@ -10,6 +10,12 @@ Before cleanup you can preview how many tabs will match; after cleanup you can v
 
 It is listed on Microsoft Edge Add-ons and is also distributed through GitHub Releases. It is not listed on the Chrome Web Store.
 
+## Screenshots
+
+| Tabs | Strategy editor | Closed history |
+| --- | --- | --- |
+| ![Tabs page](docs/screenshots/en/tabs.png) | ![Strategy editor](docs/screenshots/en/strategies.png) | ![Closed history](docs/screenshots/en/history.png) |
+
 ## Why it exists
 
 Over time, browser tabs pile up: pages left over from research, pages opened temporarily and then forgotten, articles you have not looked at in days. Cleaning up by hand is tedious, but closing everything risks losing work in progress.
@@ -355,9 +361,23 @@ Create credentials at Partner Center under **Microsoft Edge > Publish API**, usi
 
 The optional repository variable `EDGE_PUBLISH_NOTES` replaces the default certification notes. If none of the three secrets are set, the workflow skips the store update and the GitHub Release still succeeds. If only some of them are set, the workflow fails. The package version must be higher than the version currently in the store, and there must be no other submission already in review.
 
+### Chrome Web Store
+
+After the GitHub Release is created, the same workflow uploads the ZIP to the Chrome Web Store and submits the new version for review. A successful run only means the Chrome Web Store API accepted the submission. Chrome still reviews it, which can take days or weeks, so this does not make the new version public immediately. The API updates the package only; listing text, screenshots, privacy disclosures, and visibility stay as they are in the Developer Dashboard.
+
+Create a service account in Google Cloud, enable the **Chrome Web Store API** on the project, and add the service account email in the Chrome Web Store Developer Dashboard under **Account**. Then add these repository secrets:
+
+| Secret | Value |
+|---|---|
+| `CHROME_PUBLISHER_ID` | Publisher ID in the Chrome Web Store Developer Dashboard |
+| `CHROME_EXTENSION_ID` | Item ID of the extension in the Developer Dashboard |
+| `CHROME_SERVICE_ACCOUNT_JSON` | Full contents of the service account JSON key |
+
+The publisher's Google account must have 2-step verification enabled. If none of the three secrets are set, the workflow skips the Chrome Web Store update and the GitHub Release still succeeds. If only some of them are set, the workflow fails. The package version must be higher than the version currently in the store, and there must be no other submission already in review.
+
 ## Current limitations
 
-- Listed on Microsoft Edge Add-ons. Package updates are submitted by the release workflow once the Edge API secrets are configured. Not listed on the Chrome Web Store. Installing from a GitHub Release still requires developer mode and does not update automatically.
+- Listed on Microsoft Edge Add-ons; Chrome Web Store listing is in review. Package updates are submitted by the release workflow once the Edge or Chrome Web Store API secrets are configured. Installing from a GitHub Release still requires developer mode and does not update automatically.
 - Only supports Chromium browsers such as Chrome / Edge; Firefox / Safari are not supported.
 - Closes tabs rather than putting them into dormancy; restore relies mainly on URLs, and full page state is not guaranteed; pages such as `blob:` that cannot be rebuilt from a URL may fail to restore.
 - No cross-device sync, usage statistics, data export, or analytics dashboard.
