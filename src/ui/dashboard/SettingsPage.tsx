@@ -131,6 +131,7 @@ export function SettingsPage() {
   const [pendingImport, setPendingImport] = useState<{ bundle: ConfigBundle; fileName: string } | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
+  const [syncTogglePending, setSyncTogglePending] = useState<boolean | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [pendingSyncReset, setPendingSyncReset] = useState(false);
   const fileInput = useRef<HTMLInputElement | null>(null);
@@ -379,6 +380,7 @@ export function SettingsPage() {
 
   async function toggleSync(enabled: boolean) {
     if (syncBusy) return;
+    setSyncTogglePending(enabled);
     setSyncBusy(true);
     setSyncError(null);
     setPendingSyncReset(false);
@@ -389,6 +391,7 @@ export function SettingsPage() {
     } catch (error) {
       setSyncError(messageOf(error));
     } finally {
+      setSyncTogglePending(null);
       setSyncBusy(false);
     }
   }
@@ -856,7 +859,7 @@ export function SettingsPage() {
               <input
                 id="settings-sync-enabled"
                 type="checkbox"
-                checked={syncStatus?.enabled ?? false}
+                checked={syncTogglePending ?? syncStatus?.enabled ?? false}
                 disabled={loading || saving || syncBusy || dirty || ioBusy !== null || !syncStatus}
                 data-testid="settings-sync-enabled"
                 onChange={(event) => void toggleSync((event.currentTarget as HTMLInputElement).checked)}
