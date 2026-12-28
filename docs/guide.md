@@ -69,17 +69,27 @@ Beyond the rules themselves, the extension enforces a set of protections that ca
 
 ### Local-first
 
-- No network requests, telemetry, analytics, or remote configuration.
+- The extension makes no network requests of its own, and has no telemetry, analytics, or remote configuration.
 - No content scripts; does not inject into web pages.
 - No `history` permission; does not read browsing history.
 - Does not request host permissions.
-- Settings, strategies, and history are stored in local `chrome.storage.local`, and temporary session IDs are stored in `chrome.storage.session`; cloud sync is not used.
+- Settings, strategies, and history are stored in local `chrome.storage.local`, and temporary session IDs are stored in `chrome.storage.session`. Optional configuration sync uses the browser's built-in `chrome.storage.sync` only after you enable it in Settings.
+
+### Optional cloud sync
+
+- In **Settings → Cloud sync**, enable “Enable sync on this device”. Sync works only when browser sync is enabled for your Chrome or Edge account and other devices install the extension and enable sync too. Chrome and Edge do not sync with each other.
+- Synced content: all 11 settings fields, including cleanup thresholds, protection list, quick cleanup and history retention limits, theme and language; plus every custom strategy with its stable ID. Built-in presets, closed history, open tabs, cleanup progress and diagnostics are never synced.
+- Sync is automatic after the first enable and uses no extension-operated server. Changes merge per setting field or per strategy; when the same field or strategy is changed on two devices, the later edit (using a logical clock) wins automatically without a conflict dialog. Deleted strategies leave a tombstone so stale devices do not bring them back; tombstones are cleaned after 90 days.
+- Browser sync storage limits apply: about 100 KB total, 8 KB per item. Large records are compressed before storing. If the final configuration still cannot fit, sync pauses without writing partial data and shows the reason in Settings; local cleanup keeps working.
+- If cloud data is corrupt or incomplete, sync pauses and Settings offers “Overwrite cloud with this device” after confirmation. If a device's local sync state is corrupt, sync pauses; enabling sync again rebuilds it without automatically overwriting cloud settings.
+- Turning sync off stops syncing on this device but does not delete data already in browser account sync. Settings save only fields you actually changed, so viewing an outdated form cannot overwrite remote changes to untouched fields.
+- For syncing across different browser vendors, accounts, or larger shared data, use export/import.
 
 ### Backup and migration
 
 - Export settings and custom strategies as one JSON file, then import it in another browser or profile.
 - Importing replaces the current custom strategies and settings; built-in presets are kept, and closed history is not included.
-- Import and export are manual and stay local. Automatic cloud sync is not performed.
+- Import and export are manual and stay local. Cloud sync, when enabled, remains a separate automatic mechanism and does not include closed history.
 
 ## Usage
 
@@ -101,7 +111,7 @@ Click the gear button in the top right of the popup, or "Extension options" on t
 | Tabs | View the current strategy, manageable tabs, match status, fact values, and rule evaluation; filter by window when there are multiple windows, and start cleanup directly |
 | Closed history | Search, filter, bulk restore, delete, or clear history |
 | Strategies | View presets and custom strategies; click a card to view and edit rules, or enable, copy, or delete one |
-| Settings | Adjust interface language, appearance theme, idle cleanup, lock-screen cleanup, protection list, and history retention in groups; import or export settings and custom strategies; restore defaults or discard unsaved changes; a pinned bar at the bottom shows unsaved/saved status, leaving the page confirms unsaved changes, and a failed load can be retried directly |
+| Settings | Adjust interface language, appearance theme, idle cleanup, lock-screen cleanup, protection list, and history retention in groups; enable optional browser-account cloud sync with visible status, retry and overwrite-cloud recovery; import or export settings and custom strategies; restore defaults or discard unsaved changes; a pinned bar at the bottom shows unsaved/saved status, leaving the page confirms unsaved changes, and a failed load can be retried directly |
 | Diagnostics | View the Chrome version and capability support to determine which rules can run; warnings such as paused strategies appear at the top of every page |
 
 ### Editing strategies

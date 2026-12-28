@@ -43,6 +43,7 @@ chrome.idle / alarm / 用户操作
 - **能力检测与降级**：运行时检测 `lastAccessed`、`frozen`、`tabGroups`、`sessions` 是否可用；不可用的事实在编辑器中禁用，包含这些事实的策略会暂停自动清理。
 - **历史分片存储**：`history:index` 保存摘要，`history:item:<id>` 保存完整记录，避免每次更新重写全部历史。
 - **临时会话 ID**：浏览器会话 ID 存在 `chrome.storage.session`，用于恢复时正确区分原窗口，避免浏览器重启后 `windowId` 复用导致错误合并。
+- **可选配置云同步**：`src/core/sync` 放纯逻辑（HLC 时钟、记录编解码、逐字段/逐策略 LWW 合并）；`src/background/config-sync.ts` 负责本地变更检测、远端校验、配额预检、防抖/重试和写回本机。远端只用 `chrome.storage.sync` 的 `tds:` key，同步元数据存在本机 `sync:state`；关闭历史等本地数据不进入该命名空间。
 
 ## 开发
 
