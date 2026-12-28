@@ -13,6 +13,7 @@ import type {
   SettingsPatch,
   StateSnapshot,
   Strategy,
+  SyncStatus,
   TabListItem,
 } from './types';
 
@@ -36,6 +37,11 @@ export type Request =
   | { type: 'settings.update'; patch: SettingsPatch }
   | { type: 'config.export' }
   | { type: 'config.import'; bundle: unknown }
+  | { type: 'sync.status' }
+  | { type: 'sync.enable' }
+  | { type: 'sync.disable' }
+  | { type: 'sync.retry' }
+  | { type: 'sync.reset' }
   | { type: 'debug.simulate-idle' };
 
 export type Response<T> = { ok: true; data: T } | { ok: false; error: ErrorCode; message: string };
@@ -58,5 +64,10 @@ export type ResponseMap = {
   'settings.update': Settings;
   'config.export': ConfigBundle;
   'config.import': ConfigImportResult;
+  'sync.status': SyncStatus;
+  'sync.enable': SyncStatus;
+  'sync.disable': SyncStatus;
+  'sync.retry': SyncStatus;
+  'sync.reset': SyncStatus;
   'debug.simulate-idle': CleanupResult;
 };

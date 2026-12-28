@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TabDormancyService } from '../../src/background/service';
 import { registerTriggers } from '../../src/background/triggers';
 import { Repo } from '../../src/platform/storage';
-import { ALARM_LOCKED } from '../../src/shared/constants';
+import { ALARM_LOCKED, ALARM_SYNC } from '../../src/shared/constants';
 import { defined } from '../helpers/assert-defined';
 import { FakeBrowser } from './fake-browser';
 
@@ -65,5 +65,24 @@ describe('triggers', () => {
     browser.emitAlarm(ALARM_LOCKED);
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(await browser.getTab(defined(tab.id, 'tab id'))).not.toBeNull();
+  });
+
+  it('schedules sync for sync-area changes and handles the sync alarm', async () => {
+    const { browser, service } = await setup();
+    const schedule = vi.spyOn(service, 'scheduleConfigSync');
+    const syncNow = vi.spyOn(service, 'syncNow').mockResolvedValue({
+      enabled: true,
+      state: 'synced',
+      lastSyncedAt: 1,
+      error: null,
+      usedBytes: 1,
+      quotaBytes: 102_400,
+    });
+    browser.emitSyncChanged({ 'tds:meta': { newValue: { v: 1 } } });
+    expect(schedule).toHaveBeenCalledWith(250);
+    browser.emitSyncChanged({ unrelated: { newValue: true } });
+    expect(schedule).toHaveBeenCalledTimes(1);
+    browser.emitAlarm(ALARM_SYNC);
+    await vi.waitFor(() => expect(syncNow).toHaveBeenCalledOnce());
   });
 });

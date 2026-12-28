@@ -51,6 +51,16 @@ export async function handleRequest(message: unknown, service: TabDormancyServic
         return ok(await service.exportConfig());
       case 'config.import':
         return ok(await service.importConfig(request.bundle));
+      case 'sync.status':
+        return ok(await service.getSyncStatus());
+      case 'sync.enable':
+        return ok(await service.enableConfigSync());
+      case 'sync.disable':
+        return ok(await service.disableConfigSync());
+      case 'sync.retry':
+        return ok(await service.syncNow());
+      case 'sync.reset':
+        return ok(await service.resetConfigSync());
       case 'debug.simulate-idle':
         if (import.meta.env.MODE === 'development') return ok(await service.runCleanup('manual'));
         return fail('NOT_FOUND', t('errors.devOnly'));
