@@ -316,6 +316,35 @@ export const en: Record<MessageKey, Message> = {
     'Import “{file}” with {count} custom strategies? This replaces all current custom strategies and settings on this device.',
   'settings.importInvalid': 'That file is not a valid Tab Dormancy configuration.',
   'settings.imported': 'Imported {count} strategies',
+  'settings.sync': 'Cloud sync',
+  'settings.syncHelp':
+    'Sync settings and custom strategies between devices through your browser account sync. No extension-operated server is used.',
+  'settings.syncEnable': 'Enable sync on this device',
+  'settings.syncEnableHelp':
+    'Requires browser sync to be enabled for your account. Works only between devices signed into the same Chrome or Edge account; closed history, tabs and cleanup records are never synced.',
+  'settings.syncSaveFirst': 'Save or discard your unsaved changes before toggling cloud sync.',
+  'settings.syncDisabled':
+    'Off. Enabling sync shares settings and custom strategies with other devices on the same browser account.',
+  'settings.syncSynced': 'Synced',
+  'settings.syncSyncedAt': 'Synced · Last sync: {time}',
+  'settings.syncPending': 'Local changes waiting to sync…',
+  'settings.syncSyncing': 'Syncing…',
+  'settings.syncRetry': 'Retry sync',
+  'settings.syncReset': 'Overwrite cloud with this device',
+  'settings.syncResetConfirm':
+    'This deletes the synced settings and custom strategies in cloud storage and republishes the current configuration from this device. Other devices will then sync to this configuration. This cannot be undone.',
+  'settings.syncResetConfirmAction': 'Overwrite cloud',
+  'settings.syncErrorUnsupported':
+    'Cloud data was written by a newer version of the extension. Sync is paused; update the extension and try again.',
+  'settings.syncErrorIncomplete': 'Cloud sync data is incomplete. Sync is paused; this device is unchanged.',
+  'settings.syncErrorInvalidData': 'Cloud sync data is corrupt. Sync is paused; this device is unchanged.',
+  'settings.syncErrorLocalCorrupt': 'Local sync state is corrupt. Sync is paused; enable sync again to rebuild it.',
+  'settings.syncErrorTooLarge':
+    'Configuration exceeds browser sync storage (about 100 KB). Sync is paused; trim strategies or use export/import.',
+  'settings.syncErrorItemTooLarge':
+    'One item exceeds the browser per-item sync limit (8 KB). Sync is paused; trim that strategy or protection list.',
+  'settings.syncErrorRateLimited': 'The browser temporarily limited sync writes. It will retry automatically.',
+  'settings.syncErrorFailed': 'Sync failed. It will retry automatically.',
   // --- diagnostics ---
   'diagnostics.title': 'Diagnostics',
   'diagnostics.subtitle': 'Read-only information about whether rules can run in this browser.',

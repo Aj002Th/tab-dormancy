@@ -3,6 +3,7 @@ import { LIMITS } from '../../src/shared/constants';
 import { setLocale } from '../../src/shared/i18n';
 import type { Settings, SettingsPatch } from '../../src/shared/types';
 import {
+  changedSettingsPatch,
   isSettingsDirty,
   parseSettingsForm,
   type SettingsForm,
@@ -185,6 +186,23 @@ describe('settings form', () => {
 
   it('ignores the active strategy when comparing settings', () => {
     expect(isSettingsDirty(form(), { ...saved, activeStrategyId: 'preset:mild' })).toBe(false);
+  });
+
+  it('sends only fields changed from the saved settings', () => {
+    const formValues = form({ idleThresholdMinutes: '30', theme: 'dark' });
+    const parsed = parseSettingsForm(formValues);
+    expect('patch' in parsed).toBe(true);
+    if (!('patch' in parsed)) return;
+    expect(changedSettingsPatch(parsed.patch, saved)).toEqual({
+      idleThresholdMinutes: 30,
+      theme: 'dark',
+    });
+    const untouched = parseSettingsForm(form());
+    expect('patch' in untouched && changedSettingsPatch(untouched.patch, saved)).toEqual({});
+    const protectionChange = parseSettingsForm(form({ protectedPatterns: 'example.com' }));
+    expect('patch' in protectionChange && changedSettingsPatch(protectionChange.patch, saved)).toEqual({
+      protectedPatterns: ['example.com'],
+    });
   });
 
   it('includes language in the form and dirty check', () => {

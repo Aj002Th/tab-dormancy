@@ -120,6 +120,14 @@ export function validateSettingsForm(form: SettingsForm): SettingsValidation {
   };
 }
 
+export function changedSettingsPatch(patch: SettingsPatch, saved: Settings): SettingsPatch {
+  const changed: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (JSON.stringify(value) !== JSON.stringify(saved[key as keyof Settings])) changed[key] = value;
+  }
+  return changed as SettingsPatch;
+}
+
 export function parseSettingsForm(form: SettingsForm): { patch: SettingsPatch } | { error: string } {
   const result = validateSettingsForm(form);
   if (!result.patch) {

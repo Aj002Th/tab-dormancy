@@ -947,6 +947,30 @@ test('settings exports and imports configuration', async ({ context, extensionId
   await expect(dashboard.getByText('Imported E2E')).toBeVisible();
 });
 
+test('settings enables and disables cloud sync with visible status', async ({ context, extensionId }) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#/settings`);
+  await dashboard.locator('.settings-sections').waitFor();
+
+  const toggle = dashboard.getByTestId('settings-sync-enabled');
+  const status = dashboard.getByTestId('settings-sync-status');
+  await expect(toggle).not.toBeChecked();
+  await expect(status).toContainText('未开启');
+
+  await toggle.check();
+  await expect(status).toContainText('已同步');
+  await expect(toggle).toBeChecked();
+
+  await dashboard.reload();
+  await dashboard.locator('.settings-sections').waitFor();
+  await expect(dashboard.getByTestId('settings-sync-enabled')).toBeChecked();
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('已同步');
+
+  await dashboard.getByTestId('settings-sync-enabled').uncheck();
+  await expect(dashboard.getByTestId('settings-sync-enabled')).not.toBeChecked();
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('未开启');
+});
+
 test('popup shows the installed version', async ({ context, extensionId }) => {
   const manifest = JSON.parse(await readFile('dist/manifest.json', 'utf8')) as { version: string };
   const popup = await context.newPage();
