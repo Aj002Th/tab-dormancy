@@ -8,9 +8,9 @@ if (!zipPath) {
   process.exit(1);
 }
 
-const publisherId = process.env.CHROME_PUBLISHER_ID ?? '';
-const extensionId = process.env.CHROME_EXTENSION_ID ?? '';
-const serviceAccountRaw = process.env.CHROME_SERVICE_ACCOUNT_JSON ?? '';
+const publisherId = (process.env.CHROME_PUBLISHER_ID ?? '').trim();
+const extensionId = (process.env.CHROME_EXTENSION_ID ?? '').trim();
+const serviceAccountRaw = (process.env.CHROME_SERVICE_ACCOUNT_JSON ?? '').trim();
 const configured = [publisherId, extensionId, serviceAccountRaw].filter(Boolean);
 if (configured.length === 0) {
   console.log('Chrome Web Store credentials are not set; skipping store publish.');

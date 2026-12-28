@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -218,6 +218,46 @@ describe('Chrome Web Store publish client', () => {
     ).rejects.toThrow(/Version must be higher than the published version/);
   });
 
+  it.each(['FAILED', 'NOT_FOUND'])('stops when fetchStatus reports %s', async (state) => {
+    const calls: string[] = [];
+    const fetchImpl = async (url: string) => {
+      calls.push(url);
+      if (url === 'https://oauth2.googleapis.com/token') return jsonResponse({ access_token: 'token-1' });
+      if (url.endsWith(':upload')) return jsonResponse({ uploadState: 'IN_PROGRESS' });
+      if (url.endsWith(':fetchStatus')) return jsonResponse({ lastAsyncUploadState: state });
+      throw new Error(`unexpected request: ${url}`);
+    };
+
+    await expect(
+      publishChromeUpdate({
+        publisherId,
+        extensionId,
+        serviceAccount,
+        zip: new Uint8Array([1]),
+        fetch: fetchImpl,
+      }),
+    ).rejects.toThrow(new RegExp(`upload failed: ${state}`));
+    expect(calls.some((url) => url.endsWith(':publish'))).toBe(false);
+  });
+
+  it('reports publish API failures', async () => {
+    const fetchImpl = async (url: string) => {
+      if (url === 'https://oauth2.googleapis.com/token') return jsonResponse({ access_token: 'token-1' });
+      if (url.endsWith(':upload')) return jsonResponse({ uploadState: 'SUCCEEDED' });
+      return jsonResponse({ error: { code: 409, message: 'A submission is already in review.' } }, 409);
+    };
+
+    await expect(
+      publishChromeUpdate({
+        publisherId,
+        extensionId,
+        serviceAccount,
+        zip: new Uint8Array([1]),
+        fetch: fetchImpl,
+      }),
+    ).rejects.toThrow(/Chrome Web Store publish failed: 409 A submission is already in review/);
+  });
+
   it('reports token exchange failures', async () => {
     const fetchImpl = async () =>
       jsonResponse({ error: 'invalid_grant', error_description: 'Invalid JWT signature.' }, 400);
@@ -279,15 +319,19 @@ describe('publish-chrome CLI', () => {
 
   it('fails when the package file is missing', async () => {
     const root = await mkdtemp(join(tmpdir(), 'tab-dormancy-chrome-'));
-    await writeFile(join(root, 'missing.txt'), '');
-    await expect(
-      execFileAsync(process.execPath, [publishScript, join(root, 'missing.zip')], {
-        env: {
-          CHROME_PUBLISHER_ID: publisherId,
-          CHROME_EXTENSION_ID: extensionId,
-          CHROME_SERVICE_ACCOUNT_JSON: JSON.stringify(serviceAccount),
-        },
-      }),
-    ).rejects.toThrow();
+    try {
+      await writeFile(join(root, 'missing.txt'), '');
+      await expect(
+        execFileAsync(process.execPath, [publishScript, join(root, 'missing.zip')], {
+          env: {
+            CHROME_PUBLISHER_ID: publisherId,
+            CHROME_EXTENSION_ID: extensionId,
+            CHROME_SERVICE_ACCOUNT_JSON: JSON.stringify(serviceAccount),
+          },
+        }),
+      ).rejects.toThrow(/missing\.zip/);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
