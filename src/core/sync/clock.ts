@@ -17,11 +17,7 @@ export function observeClock(state: ClockState, clock: Clock): ClockState {
   return { ...state };
 }
 
-export function tickClock(
-  state: ClockState,
-  now: number,
-  deviceId: string,
-): { state: ClockState; clock: Clock } {
+export function tickClock(state: ClockState, now: number, deviceId: string): { state: ClockState; clock: Clock } {
   if (now > state.millis) {
     const next = { millis: now, counter: 0 };
     return { state: next, clock: [next.millis, next.counter, deviceId] };

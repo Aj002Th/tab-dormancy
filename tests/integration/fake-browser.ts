@@ -1,4 +1,5 @@
 import type { Browser, Unsubscribe } from '../../src/platform/browser';
+import type { StorageArea } from '../../src/platform/storage';
 import { MemoryStorage } from '../helpers/memory-storage';
 
 class Emitter<T> {
@@ -22,6 +23,7 @@ export class FakeBrowser implements Browser {
   groups: chrome.tabGroups.TabGroup[] = [];
   storageLocal = new MemoryStorage();
   storageSession = new MemoryStorage();
+  storageSync: StorageArea = new MemoryStorage();
   detectionInterval = 60;
   idleState: chrome.idle.IdleState = 'active';
   alarms = new Map<string, chrome.alarms.AlarmCreateInfo>();
@@ -30,6 +32,7 @@ export class FakeBrowser implements Browser {
   private nextTabId = 1;
   private nextWindowId = 2;
   private nextGroupId = 1;
+  private syncEmitter = new Emitter<Record<string, chrome.storage.StorageChange>>();
   private idleEmitter = new Emitter<chrome.idle.IdleState>();
   private alarmEmitter = new Emitter<chrome.alarms.Alarm>();
   private installedEmitter = new Emitter<void>();
@@ -161,6 +164,10 @@ export class FakeBrowser implements Browser {
 
   async openOptionsPage(): Promise<void> {}
 
+  onSyncChanged(listener: (changes: Record<string, chrome.storage.StorageChange>) => void): Unsubscribe {
+    return this.syncEmitter.add(listener);
+  }
+
   onIdleStateChanged(listener: (state: chrome.idle.IdleState) => void): Unsubscribe {
     return this.idleEmitter.add(listener);
   }
@@ -187,6 +194,10 @@ export class FakeBrowser implements Browser {
 
   onWindowFocusChanged(listener: (windowId: number) => void): Unsubscribe {
     return this.focusEmitter.add(listener);
+  }
+
+  emitSyncChanged(changes: Record<string, chrome.storage.StorageChange>): void {
+    this.syncEmitter.emit(changes);
   }
 
   emitIdle(state: chrome.idle.IdleState): void {

@@ -24,6 +24,7 @@ class ChromeStorage implements StorageArea {
 export class ChromeBrowser implements Browser {
   readonly storageLocal = new ChromeStorage(chrome.storage.local);
   readonly storageSession = new ChromeStorage(chrome.storage.session);
+  readonly storageSync = new ChromeStorage(chrome.storage.sync);
 
   queryTabs(): Promise<chrome.tabs.Tab[]> {
     return chrome.tabs.query({});
@@ -95,6 +96,14 @@ export class ChromeBrowser implements Browser {
 
   openOptionsPage(): Promise<void> {
     return chrome.runtime.openOptionsPage();
+  }
+
+  onSyncChanged(listener: (changes: Record<string, chrome.storage.StorageChange>) => void): Unsubscribe {
+    const wrapped = (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => {
+      if (areaName === 'sync') listener(changes);
+    };
+    chrome.storage.onChanged.addListener(wrapped);
+    return () => chrome.storage.onChanged.removeListener(wrapped);
   }
 
   onIdleStateChanged(listener: (state: chrome.idle.IdleState) => void): Unsubscribe {

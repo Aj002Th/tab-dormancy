@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mergeSyncConfig } from '../../src/core/sync/merge';
 import { DEFAULT_SETTINGS } from '../../src/shared/constants';
-import type {
-  Clock,
-  ClockState,
-  Settings,
-  Strategy,
-  SyncClocks,
-  SyncRemoteSnapshot,
-} from '../../src/shared/types';
+import type { Clock, ClockState, Settings, Strategy, SyncClocks, SyncRemoteSnapshot } from '../../src/shared/types';
 
 const BUILTINS = ['preset:mild', 'preset:standard', 'preset:aggressive'];
 const clock = (millis: number, counter: number, deviceId: string): Clock => [millis, counter, deviceId];
@@ -319,7 +312,8 @@ describe('sync merge', () => {
     const snapshot = JSON.stringify(input);
     const result = mergeSyncConfig(input);
     result.settings.protectedPatterns.push('mutated');
-    result.strategies[0]!.name = 'changed';
+    const first = result.strategies[0];
+    if (first) first.name = 'changed';
     expect(JSON.stringify(input)).toBe(snapshot);
   });
 });

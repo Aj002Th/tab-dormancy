@@ -37,10 +37,12 @@ import type {
   SettingsPatch,
   StateSnapshot,
   Strategy,
+  SyncStatus,
   TabListItem,
   Trigger,
 } from '../shared/types';
 import { isNewTabUrl } from '../shared/url';
+import { ConfigSync } from './config-sync';
 
 export type ServiceDeps = {
   browser: Browser;
@@ -54,8 +56,68 @@ export class TabDormancyService {
   private bootstrapPromise: Promise<void> | null = null;
   private capabilities: Capabilities | null = null;
   private running = false;
+  private readonly configSync: ConfigSync;
 
-  constructor(protected readonly deps: ServiceDeps) {}
+  constructor(protected readonly deps: ServiceDeps) {
+    this.configSync = new ConfigSync({
+      browser: deps.browser,
+      repo: deps.repo,
+      now: deps.now,
+      id: deps.id,
+      readConfig: async () => {
+        const [settings, strategies] = await Promise.all([deps.repo.getSettings(), deps.repo.getStrategies()]);
+        return { settings, strategies };
+      },
+      applyConfig: (config) => this.applySyncedConfig(config.settings, config.strategies),
+    });
+  }
+
+  private async applySyncedConfig(settings: Settings, strategies: Strategy[]): Promise<void> {
+    const previous = await this.deps.repo.getSettings();
+    await this.deps.repo.setConfig(settings, strategies);
+    this.applyLocale(settings.language);
+    await this.deps.browser.setIdleDetectionInterval(settings.idleThresholdMinutes * 60);
+    if (!settings.lockCleanupEnabled) await this.deps.browser.clearAlarm(ALARM_LOCKED);
+    if (
+      previous.historyRetentionDays !== settings.historyRetentionDays ||
+      previous.historyMaxRecords !== settings.historyMaxRecords
+    ) {
+      await this.pruneHistory();
+    }
+  }
+
+  private async observeLocalChanged(): Promise<void> {
+    await this.configSync.localChanged();
+  }
+
+  async getSyncStatus(): Promise<SyncStatus> {
+    await this.bootstrap();
+    return this.configSync.status();
+  }
+
+  async enableConfigSync(): Promise<SyncStatus> {
+    await this.bootstrap();
+    return this.configSync.enable();
+  }
+
+  async disableConfigSync(): Promise<SyncStatus> {
+    await this.bootstrap();
+    return this.configSync.disable();
+  }
+
+  async syncNow(): Promise<SyncStatus> {
+    await this.bootstrap();
+    return this.configSync.syncNow();
+  }
+
+  async resetConfigSync(): Promise<SyncStatus> {
+    await this.bootstrap();
+    return this.configSync.resetCloud();
+  }
+
+  scheduleConfigSync(delayMs?: number): void {
+    this.configSync.schedule(delayMs);
+  }
 
   private applyLocale(language: Language): void {
     if (language !== 'system') {
@@ -111,6 +173,7 @@ export class TabDormancyService {
     await this.deps.browser.setIdleDetectionInterval(settings.idleThresholdMinutes * 60);
     await this.convergePendingRun();
     await this.pruneHistory();
+    await this.configSync.start();
   }
 
   async getCapabilities(): Promise<Capabilities> {
@@ -727,6 +790,7 @@ export class TabDormancyService {
       ? strategies.map((item) => (item.id === existing.id ? strategy : item))
       : [...strategies, strategy];
     await this.deps.repo.setStrategies(next);
+    await this.observeLocalChanged();
     return strategy;
   }
 
@@ -751,6 +815,7 @@ export class TabDormancyService {
     }
     const settings = await this.deps.repo.getSettings();
     await this.deps.repo.setSettings({ ...settings, activeStrategyId: id });
+    await this.observeLocalChanged();
   }
 
   async deleteStrategy(id: string): Promise<void> {
@@ -768,6 +833,7 @@ export class TabDormancyService {
         quickStrategyIds: settings.quickStrategyIds.filter((quickId) => quickId !== id),
       });
     }
+    await this.observeLocalChanged();
   }
 
   async setQuickStrategies(ids: string[]): Promise<string[]> {
@@ -789,6 +855,7 @@ export class TabDormancyService {
       throw new AppError('INVALID_SETTINGS', t('errors.quickLimit', { max: settings.quickCleanupLimit }));
     }
     await this.deps.repo.setSettings({ ...settings, quickStrategyIds: next });
+    await this.observeLocalChanged();
     return next;
   }
 
@@ -847,6 +914,7 @@ export class TabDormancyService {
     await this.deps.browser.setIdleDetectionInterval(nextSettings.idleThresholdMinutes * 60);
     if (!nextSettings.lockCleanupEnabled) await this.deps.browser.clearAlarm(ALARM_LOCKED);
     await this.pruneHistory();
+    await this.observeLocalChanged();
     return { imported: imported.length, activeStrategyId };
   }
 
@@ -914,6 +982,7 @@ export class TabDormancyService {
     ) {
       await this.pruneHistory();
     }
+    await this.observeLocalChanged();
     return next;
   }
 

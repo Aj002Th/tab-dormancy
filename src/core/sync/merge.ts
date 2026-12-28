@@ -46,8 +46,7 @@ export function mergeSyncConfig(input: MergeSyncInput): MergeSyncOutput {
     return next.clock;
   };
 
-  const fieldValue = (field: SyncSettingField): unknown =>
-    (nextSettings as unknown as Record<string, unknown>)[field];
+  const fieldValue = (field: SyncSettingField): unknown => (nextSettings as unknown as Record<string, unknown>)[field];
 
   const mergeField = (field: SyncSettingField): void => {
     const remoteRecord = input.remote.settings[field];
@@ -92,7 +91,7 @@ export function mergeSyncConfig(input: MergeSyncInput): MergeSyncOutput {
 
   for (const id of allStrategyIds) {
     const local = localStrategies.get(id) ?? null;
-    let localClock = nextClocks.strategies[id];
+    const localClock = nextClocks.strategies[id];
     const remoteRecord = input.remote.strategies[id];
     let selected: Strategy | null;
     let selectedClock: Clock;
