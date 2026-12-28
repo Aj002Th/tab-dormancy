@@ -90,6 +90,76 @@ export type ConfigImportResult = {
   activeStrategyId: string;
 };
 
+export type Clock = [millis: number, counter: number, deviceId: string];
+
+export type ClockState = {
+  millis: number;
+  counter: number;
+};
+
+export type SyncSettingField =
+  | 'idleThresholdMinutes'
+  | 'lockCleanupEnabled'
+  | 'lockDelayMinutes'
+  | 'historyRetentionDays'
+  | 'historyMaxRecords'
+  | 'activeStrategyId'
+  | 'quickStrategyIds'
+  | 'quickCleanupLimit'
+  | 'theme'
+  | 'language'
+  | 'protectedPatterns';
+
+export type SyncClocks = {
+  settings: Partial<Record<SyncSettingField, Clock>>;
+  strategies: Record<string, Clock>;
+};
+
+export type SyncRecord<T> = {
+  clock: Clock;
+  value: T;
+};
+
+export type SyncRemoteSnapshot = {
+  settings: Partial<Record<SyncSettingField, SyncRecord<unknown>>>;
+  strategies: Record<string, SyncRecord<Strategy | null>>;
+};
+
+export type SyncErrorCode =
+  | 'UNSUPPORTED_VERSION'
+  | 'INCOMPLETE'
+  | 'INVALID_DATA'
+  | 'LOCAL_CORRUPT'
+  | 'TOO_LARGE'
+  | 'ITEM_TOO_LARGE'
+  | 'RATE_LIMITED'
+  | 'FAILED';
+
+export type SyncState = 'disabled' | 'synced' | 'syncing' | 'pending' | 'error';
+
+export type SyncStatus = {
+  enabled: boolean;
+  state: SyncState;
+  lastSyncedAt: number | null;
+  error: SyncErrorCode | null;
+  usedBytes: number | null;
+  quotaBytes: number;
+};
+
+export type LocalSyncState = {
+  version: 1;
+  enabled: boolean;
+  deviceId: string;
+  hlc: ClockState;
+  knownSettings: Settings;
+  knownStrategies: Record<string, string>;
+  clocks: SyncClocks;
+  pending: boolean;
+  lastSyncedAt: number | null;
+  lastError: SyncErrorCode | null;
+  usedBytes: number | null;
+};
+
 export type TabFacts = {
   tabId: number;
   windowId: number;
