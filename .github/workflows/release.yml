@@ -49,9 +49,11 @@ jobs:
         run: xvfb-run -a npm run test:e2e
 
       - name: Package extension
+        id: package
         run: npm run package:zip -- --tag "$RELEASE_TAG"
 
       - name: Upload release assets
+        id: upload_release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
@@ -63,9 +65,18 @@ jobs:
           generate_release_notes: false
 
       - name: Publish to Microsoft Edge Add-ons
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.upload_release.outcome == 'success' }}
         env:
           EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
           EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
           EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
           EDGE_PUBLISH_NOTES: ${{ vars.EDGE_PUBLISH_NOTES }}
         run: node scripts/publish-edge.mjs "release/tab-dormancy-${RELEASE_TAG}.zip"
+
+      - name: Publish to Chrome Web Store
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.upload_release.outcome == 'success' }}
+        env:
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CHROME_SERVICE_ACCOUNT_JSON: ${{ secrets.CHROME_SERVICE_ACCOUNT_JSON }}
+        run: node scripts/publish-chrome.mjs "release/tab-dormancy-${RELEASE_TAG}.zip"
