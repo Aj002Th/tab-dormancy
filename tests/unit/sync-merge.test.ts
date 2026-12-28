@@ -81,6 +81,17 @@ describe('sync merge', () => {
     expect(localNewer.clocks.settings.idleThresholdMinutes).toEqual(clock(500, 0, 'me'));
   });
 
+  it('does not stamp or publish default fields when an initialized remote has missing records', () => {
+    const result = mergeSyncConfig({
+      ...baseInput(),
+      remoteInitialized: true,
+    });
+    expect(result.clocks.settings).toEqual({});
+    expect(result.hlc).toEqual({ millis: 0, counter: 0 });
+    expect(result.deferredFields).toEqual([]);
+    expect(result.settings).toEqual(settings());
+  });
+
   it('adopts remote values when local has no clock and ticks new local values absent remotely', () => {
     const result = mergeSyncConfig({
       ...baseInput(),

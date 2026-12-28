@@ -141,6 +141,7 @@ export const zh = {
   'operators.inDomainList': '在域名列表中',
   'operators.matchesGlob': '匹配通配符',
   // --- validation ---
+  'validation.BAD_NODE': '规则表达式格式无效',
   'validation.BAD_ID': '节点缺少 ID',
   'validation.DUPLICATE_ID': '节点 ID 重复：{id}',
   'validation.TOO_DEEP': '表达式深度不能超过 {max}',

@@ -144,6 +144,7 @@ export const en: Record<MessageKey, Message> = {
   'operators.inDomainList': 'is in the domain list',
   'operators.matchesGlob': 'matches pattern',
   // --- validation ---
+  'validation.BAD_NODE': 'Invalid rule expression format',
   'validation.BAD_ID': 'Node is missing an ID',
   'validation.DUPLICATE_ID': 'Duplicate node ID: {id}',
   'validation.TOO_DEEP': 'Expression depth cannot exceed {max}',

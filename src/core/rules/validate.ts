@@ -1,10 +1,11 @@
 import { LIMITS } from '../../shared/constants';
 import { factLabel, getLocale, type MessageKey, translate } from '../../shared/i18n';
-import type { Capabilities, Expr, Locale, Operator, Strategy } from '../../shared/types';
+import type { Capabilities, Expr, FactKey, Locale, Operator, Strategy } from '../../shared/types';
 import { normalizeDomain } from '../../shared/url';
 import { FACT_BY_KEY, type FactDefinition, isFactAvailable } from './registry';
 
 export type ValidationIssueCode =
+  | 'BAD_NODE'
   | 'BAD_ID'
   | 'DUPLICATE_ID'
   | 'TOO_DEEP'
@@ -40,66 +41,95 @@ export function validateExpr(expr: Expr, caps?: Capabilities): ValidationResult 
   let nodeCount = 0;
   let depth = 0;
 
-  const visit = (node: Expr, level: number): void => {
+  const visit = (value: unknown, level: number): void => {
     nodeCount += 1;
     depth = Math.max(depth, level);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      issues.push({ code: 'BAD_NODE' });
+      return;
+    }
+    const node = value as Record<string, unknown>;
+    const id = typeof node.id === 'string' ? node.id : '';
 
-    if (!node.id) {
+    if (!id) {
       issues.push({ code: 'BAD_ID' });
-    } else if (seen.has(node.id)) {
-      issues.push({ nodeId: node.id, code: 'DUPLICATE_ID', params: { id: node.id } });
+    } else if (seen.has(id)) {
+      issues.push({ nodeId: id, code: 'DUPLICATE_ID', params: { id } });
     } else {
-      seen.add(node.id);
+      seen.add(id);
     }
 
     if (level > LIMITS.maxDepth) {
-      issues.push({ nodeId: node.id, code: 'TOO_DEEP', params: { max: LIMITS.maxDepth } });
+      issues.push({ nodeId: id, code: 'TOO_DEEP', params: { max: LIMITS.maxDepth } });
+      return;
     }
 
-    switch (node.type) {
-      case 'all':
-      case 'any': {
-        if (node.children.length === 0) {
-          issues.push({ nodeId: node.id, code: 'EMPTY_GROUP' });
-        }
-        if (node.children.length > LIMITS.maxChildren) {
-          issues.push({
-            nodeId: node.id,
-            code: 'TOO_MANY_CHILDREN',
-            params: { max: LIMITS.maxChildren },
-          });
-        }
-        for (const child of node.children) visit(child, level + 1);
-        break;
+    if (node.type === 'all' || node.type === 'any') {
+      const children = node.children;
+      if (!Array.isArray(children)) {
+        issues.push({ nodeId: id, code: 'BAD_NODE' });
+        return;
       }
-      case 'not':
-        visit(node.child, level + 1);
-        break;
-      case 'condition': {
-        const definition = FACT_BY_KEY.get(node.fact);
-        if (!definition) {
-          issues.push({ nodeId: node.id, code: 'UNKNOWN_FACT', params: { fact: node.fact } });
-          break;
-        }
-        if (!definition.operators.includes(node.op)) {
-          issues.push({
-            nodeId: node.id,
-            code: 'BAD_OPERATOR',
-            params: { fact: factLabel(node.fact), op: node.op },
-          });
-          break;
-        }
-        if (caps && !isFactAvailable(definition, caps)) {
-          issues.push({
-            nodeId: node.id,
-            code: 'FACT_UNAVAILABLE',
-            params: { fact: factLabel(node.fact) },
-          });
-        }
-        validateValue(node.value, node.op, definition, issues, node.id);
-        break;
+      if (children.length === 0) {
+        issues.push({ nodeId: id, code: 'EMPTY_GROUP' });
       }
+      if (children.length > LIMITS.maxChildren) {
+        issues.push({
+          nodeId: id,
+          code: 'TOO_MANY_CHILDREN',
+          params: { max: LIMITS.maxChildren },
+        });
+      }
+      for (const child of children) visit(child, level + 1);
+      return;
     }
+
+    if (node.type === 'not') {
+      if (!node.child || typeof node.child !== 'object' || Array.isArray(node.child)) {
+        issues.push({ nodeId: id, code: 'BAD_NODE' });
+        return;
+      }
+      visit(node.child, level + 1);
+      return;
+    }
+
+    if (node.type === 'condition') {
+      const fact = node.fact;
+      if (typeof fact !== 'string' || !FACT_BY_KEY.has(fact as FactKey)) {
+        issues.push({
+          nodeId: id,
+          code: 'UNKNOWN_FACT',
+          params: { fact: typeof fact === 'string' ? fact : String(fact) },
+        });
+        return;
+      }
+      const definition = FACT_BY_KEY.get(fact as FactKey);
+      if (!definition) {
+        issues.push({ nodeId: id, code: 'UNKNOWN_FACT', params: { fact } });
+        return;
+      }
+      const op = node.op;
+      if (typeof op !== 'string' || !definition.operators.includes(op as Operator)) {
+        issues.push({
+          nodeId: id,
+          code: 'BAD_OPERATOR',
+          params: { fact: factLabel(fact as FactKey), op: typeof op === 'string' ? op : String(op) },
+        });
+        return;
+      }
+      const operator = op as Operator;
+      if (caps && !isFactAvailable(definition, caps)) {
+        issues.push({
+          nodeId: id,
+          code: 'FACT_UNAVAILABLE',
+          params: { fact: factLabel(fact as FactKey) },
+        });
+      }
+      validateValue(node.value, operator, definition, issues, id);
+      return;
+    }
+
+    issues.push({ nodeId: id, code: 'BAD_NODE' });
   };
 
   visit(expr, 0);

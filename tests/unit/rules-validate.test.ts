@@ -34,6 +34,19 @@ describe('validateExpr', () => {
     expect(validateExpr(expr).issues.some((issue) => issue.code === 'TOO_DEEP')).toBe(true);
   });
 
+  it('rejects malformed node shapes and unknown node types without throwing', () => {
+    expect(validateExpr({ type: 'all', id: 'root' } as unknown as Expr).issues[0]?.code).toBe('BAD_NODE');
+    expect(validateExpr({ type: 'any', id: 'root', children: {} } as unknown as Expr).issues[0]?.code).toBe('BAD_NODE');
+    expect(validateExpr({ type: 'not', id: 'root' } as unknown as Expr).issues[0]?.code).toBe('BAD_NODE');
+    expect(validateExpr({ type: 'evil', id: 'root' } as unknown as Expr).issues[0]?.code).toBe('BAD_NODE');
+    expect(validateExpr(null as unknown as Expr).issues[0]?.code).toBe('BAD_NODE');
+    expect(
+      validateExpr({ type: 'all', id: 'root', children: [null] } as unknown as Expr).issues.some(
+        (issue) => issue.code === 'BAD_NODE',
+      ),
+    ).toBe(true);
+  });
+
   it('rejects unknown facts, bad operators and bad values', () => {
     expect(validateExpr(condition('a', 'nope', 'is', true)).issues[0]?.code).toBe('UNKNOWN_FACT');
     expect(validateExpr(condition('a', 'pinned', 'gt', 1)).issues[0]?.code).toBe('BAD_OPERATOR');

@@ -177,7 +177,14 @@ export function SettingsPage() {
     let alive = true;
     const onChanged = (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => {
       if (areaName !== 'sync' && areaName !== 'local') return;
-      if (areaName === 'local' && !changes[STORAGE_KEYS.settings] && !changes[STORAGE_KEYS.strategies]) return;
+      if (
+        areaName === 'local' &&
+        !changes[STORAGE_KEYS.settings] &&
+        !changes[STORAGE_KEYS.strategies] &&
+        !changes[STORAGE_KEYS.syncState]
+      ) {
+        return;
+      }
       void send<SyncStatus>({ type: 'sync.status' })
         .then((next) => {
           if (alive) setSyncStatus(next);
@@ -379,7 +386,7 @@ export function SettingsPage() {
   }
 
   async function toggleSync(enabled: boolean) {
-    if (syncBusy) return;
+    if (syncBusy || dirty) return;
     setSyncTogglePending(enabled);
     setSyncBusy(true);
     setSyncError(null);
@@ -397,7 +404,7 @@ export function SettingsPage() {
   }
 
   async function retrySync() {
-    if (syncBusy) return;
+    if (syncBusy || dirty) return;
     setSyncBusy(true);
     setSyncError(null);
     setPendingSyncReset(false);
@@ -413,7 +420,7 @@ export function SettingsPage() {
   }
 
   async function confirmResetSync() {
-    if (syncBusy) return;
+    if (syncBusy || dirty) return;
     setSyncBusy(true);
     setSyncError(null);
     setPendingSyncReset(false);
@@ -880,7 +887,7 @@ export function SettingsPage() {
             )}
             <div class="row">
               {showSyncRetry && (
-                <Button onClick={() => void retrySync()} disabled={syncBusy} data-testid="settings-sync-retry">
+                <Button onClick={() => void retrySync()} disabled={syncBusy || dirty} data-testid="settings-sync-retry">
                   {t('settings.syncRetry')}
                 </Button>
               )}
@@ -888,7 +895,7 @@ export function SettingsPage() {
                 <Button
                   variant="danger"
                   onClick={() => setPendingSyncReset(true)}
-                  disabled={syncBusy || pendingSyncReset}
+                  disabled={syncBusy || pendingSyncReset || dirty}
                   data-testid="settings-sync-reset"
                 >
                   {t('settings.syncReset')}
@@ -902,7 +909,7 @@ export function SettingsPage() {
                   <Button
                     variant="danger"
                     onClick={() => void confirmResetSync()}
-                    disabled={syncBusy}
+                    disabled={syncBusy || dirty}
                     data-testid="settings-sync-reset-confirm"
                   >
                     {t('settings.syncResetConfirmAction')}

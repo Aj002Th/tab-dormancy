@@ -17,6 +17,7 @@ export type MergeSyncInput = {
   clocks: SyncClocks;
   hlc: ClockState;
   remote: SyncRemoteSnapshot;
+  remoteInitialized?: boolean;
   builtinIds: string[];
   deviceId: string;
   now: number;
@@ -47,12 +48,13 @@ export function mergeSyncConfig(input: MergeSyncInput): MergeSyncOutput {
   };
 
   const fieldValue = (field: SyncSettingField): unknown => (nextSettings as unknown as Record<string, unknown>)[field];
+  const allowMissingTick = !input.remoteInitialized;
 
-  const mergeField = (field: SyncSettingField): void => {
+  const mergeField = (field: SyncSettingField, tickMissing = allowMissingTick): void => {
     const remoteRecord = input.remote.settings[field];
     const localClock = nextClocks.settings[field];
     if (!remoteRecord) {
-      if (!localClock) nextClocks.settings[field] = tick();
+      if (!localClock && tickMissing) nextClocks.settings[field] = tick();
       return;
     }
     if (!localClock) {
@@ -163,7 +165,7 @@ export function mergeSyncConfig(input: MergeSyncInput): MergeSyncOutput {
   if (typeof activeRemote?.value === 'string' && !resolvedIds.has(activeRemote.value)) {
     deferredFields.push('activeStrategyId');
   } else {
-    mergeField('activeStrategyId');
+    mergeField('activeStrategyId', allowMissingTick || Boolean(activeRemote));
     const validActive = new Set<string>([...input.builtinIds, ...liveIds]);
     if (!validActive.has(nextSettings.activeStrategyId)) {
       const fallback =
@@ -184,7 +186,7 @@ export function mergeSyncConfig(input: MergeSyncInput): MergeSyncOutput {
   ) {
     deferredFields.push('quickStrategyIds');
   } else {
-    mergeField('quickStrategyIds');
+    mergeField('quickStrategyIds', allowMissingTick || Boolean(quickRemote));
     const rawQuick = Array.isArray(nextSettings.quickStrategyIds) ? nextSettings.quickStrategyIds : [];
     const validQuick = new Set<string>([...input.builtinIds, ...liveIds]);
     const filtered = [...new Set(rawQuick)]

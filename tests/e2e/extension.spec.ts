@@ -971,6 +971,38 @@ test('settings enables and disables cloud sync with visible status', async ({ co
   await expect(dashboard.getByTestId('settings-sync-status')).toContainText('未开启');
 });
 
+test('settings surfaces background sync errors, guards dirty forms and resets corrupt cloud data', async ({
+  context,
+  extensionId,
+}) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#/settings`);
+  await dashboard.locator('.settings-sections').waitFor();
+  const status = dashboard.getByTestId('settings-sync-status');
+  await dashboard.getByTestId('settings-sync-enabled').check();
+  await expect(status).toContainText('已同步');
+
+  await dashboard.evaluate(async () => {
+    await chrome.storage.sync.set({
+      'tds:setting:theme': { c: [9_000_000_000_000, 0, 'e2e-corrupt'], v: 'sepia' },
+    });
+  });
+  await expect(status).toContainText('云端同步数据损坏');
+  await expect(dashboard.getByTestId('settings-sync-reset')).toBeVisible();
+
+  await dashboard.getByTestId('settings-idle').fill('20');
+  await expect(dashboard.getByTestId('settings-sync-retry')).toBeDisabled();
+  await expect(dashboard.getByTestId('settings-sync-reset')).toBeDisabled();
+  await dashboard.getByTestId('settings-discard').click();
+  await expect(dashboard.getByTestId('settings-sync-reset')).toBeEnabled();
+
+  await dashboard.getByTestId('settings-sync-reset').click();
+  await expect(dashboard.getByTestId('settings-sync-reset-confirm')).toBeVisible();
+  await dashboard.getByTestId('settings-sync-reset-confirm').click();
+  await expect(status).toContainText('已同步');
+  await expect(dashboard.getByTestId('settings-sync-reset')).toHaveCount(0);
+});
+
 test('popup shows the installed version', async ({ context, extensionId }) => {
   const manifest = JSON.parse(await readFile('dist/manifest.json', 'utf8')) as { version: string };
   const popup = await context.newPage();

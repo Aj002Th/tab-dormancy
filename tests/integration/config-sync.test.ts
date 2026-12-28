@@ -106,6 +106,19 @@ function settingRecord(clock: Clock, value: unknown) {
   return { c: clock, v: value };
 }
 
+function strategyRecordValue(id: string, expression: unknown) {
+  return {
+    id,
+    name: 'Remote strategy',
+    builtin: false,
+    expression,
+    createdAt: 1,
+    updatedAt: 1,
+    lastPreviewHash: null,
+    lastPreviewAt: null,
+  };
+}
+
 describe('config sync integration', () => {
   it('publishes local settings and no built-ins or history to an empty cloud', async () => {
     const remote = new MemoryStorage();
@@ -302,6 +315,101 @@ describe('config sync integration', () => {
     }
   });
 
+  it('keeps real edit time for same-field edits made while sync is disabled', async () => {
+    const remote = new MemoryStorage();
+    const a = createDevice(remote, 'a', { now: 300_000 });
+    const b = createDevice(remote, 'b', { now: 300_000 });
+    await setupDevice(a);
+    await setupDevice(b);
+    await a.service.syncNow();
+    await b.service.syncNow();
+
+    await a.service.disableConfigSync();
+    a.setNow(301_000);
+    await a.service.updateSettings({ idleThresholdMinutes: 55 });
+
+    b.setNow(302_000);
+    await b.service.updateSettings({ idleThresholdMinutes: 66 });
+    await b.service.syncNow();
+
+    a.setNow(303_000);
+    await a.service.enableConfigSync();
+    await b.service.syncNow();
+    await a.service.syncNow();
+
+    expect((await a.service.getState()).settings.idleThresholdMinutes).toBe(66);
+    expect((await b.service.getState()).settings.idleThresholdMinutes).toBe(66);
+  });
+
+  it('does not overwrite pending cloud settings when only meta has propagated', async () => {
+    const remote = new MemoryStorage();
+    remote.data[SYNC_META_KEY] = { v: 1 };
+    const b = createDevice(remote, 'b', { now: 1_500_000 });
+    const status = await setupDevice(b);
+    expect(status.state).toBe('synced');
+    expect(tdsKeys(remote)).toEqual([SYNC_META_KEY]);
+
+    remote.data[settingRecordKey('idleThresholdMinutes')] = settingRecord([100, 0, 'a'], 30);
+    await b.service.syncNow();
+    expect((await b.service.getState()).settings.idleThresholdMinutes).toBe(30);
+    expect((remote.data[settingRecordKey('idleThresholdMinutes')] as { v: unknown }).v).toBe(30);
+  });
+
+  it('serializes user edits with an in-flight sync merge', async () => {
+    const base = new MemoryStorage();
+    let blockGet = false;
+    const gate: { release: (() => void) | null } = { release: null };
+    let entered: (() => void) | null = null;
+    const enteredPromise = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const remoteA: StorageArea = {
+      get: async (keys) => {
+        if (blockGet) {
+          entered?.();
+          await new Promise<void>((resolve) => {
+            gate.release = resolve;
+          });
+        }
+        return base.get(keys);
+      },
+      set: (items) => base.set(items),
+      remove: (keys) => base.remove(keys),
+      clear: () => base.clear(),
+    };
+    const a = createDevice(remoteA, 'a', { now: 400_000 });
+    const b = createDevice(base, 'b', { now: 400_000 });
+    await setupDevice(a);
+    await setupDevice(b);
+
+    b.setNow(401_000);
+    await b.service.updateSettings({ idleThresholdMinutes: 60 });
+    await b.service.syncNow();
+
+    blockGet = true;
+    const syncPromise = a.service.syncNow();
+    await Promise.race([
+      enteredPromise,
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('sync did not read remote')), 1_000);
+      }),
+    ]);
+    const updatePromise = a.service.updateSettings({ lockDelayMinutes: 7 });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    blockGet = false;
+    gate.release?.();
+    await Promise.all([syncPromise, updatePromise]);
+    await a.service.syncNow();
+    await b.service.syncNow();
+
+    const stateA = await a.service.getState();
+    const stateB = await b.service.getState();
+    expect(stateA.settings.idleThresholdMinutes).toBe(60);
+    expect(stateA.settings.lockDelayMinutes).toBe(7);
+    expect(stateB.settings.idleThresholdMinutes).toBe(60);
+    expect(stateB.settings.lockDelayMinutes).toBe(7);
+  });
+
   it('pauses on unsupported versions, incomplete remote and invalid records without writing', async () => {
     const cases: Array<{ name: string; setup: (remote: MemoryStorage) => void; error: string }> = [
       {
@@ -331,6 +439,28 @@ describe('config sync integration', () => {
         setup: (remote) => {
           remote.data[SYNC_META_KEY] = { v: 1 };
           remote.data[settingRecordKey('theme')] = { c: [1, 0, 'x'] };
+        },
+        error: 'INVALID_DATA',
+      },
+      {
+        name: 'malformed strategy shape',
+        setup: (remote) => {
+          remote.data[SYNC_META_KEY] = { v: 1 };
+          remote.data[strategyRecordKey('bad')] = settingRecord(
+            [1, 0, 'x'],
+            strategyRecordValue('bad', { type: 'all', id: 'root' }),
+          );
+        },
+        error: 'INVALID_DATA',
+      },
+      {
+        name: 'unknown strategy node type',
+        setup: (remote) => {
+          remote.data[SYNC_META_KEY] = { v: 1 };
+          remote.data[strategyRecordKey('bad')] = settingRecord(
+            [1, 0, 'x'],
+            strategyRecordValue('bad', { type: 'evil', id: 'root' }),
+          );
         },
         error: 'INVALID_DATA',
       },

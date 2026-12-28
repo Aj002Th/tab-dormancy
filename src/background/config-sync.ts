@@ -178,25 +178,53 @@ export class ConfigSync {
     };
   }
 
+  waitForIdle(): Promise<void> {
+    return this.queue.then(
+      () => undefined,
+      () => undefined,
+    );
+  }
+
   start(): Promise<void> {
     return this.enqueue(async () => {
       await this.ensureLoaded();
-      if (this.meta?.enabled) {
-        await this.observeLocalLocked();
-        await this.saveMeta();
-        this.scheduleInternal(0);
-      }
+      if (!this.meta) return;
+      const changed = await this.observeLocalLocked();
+      if (changed) await this.saveMeta();
+      if (this.meta.enabled) this.scheduleInternal(0);
     });
   }
 
   localChanged(): Promise<void> {
     return this.enqueue(async () => {
       await this.ensureLoaded();
-      if (!this.meta?.enabled) return;
+      if (!this.meta) return;
       const changed = await this.observeLocalLocked();
       if (!changed) return;
       await this.saveMeta();
-      this.scheduleInternal(SYNC_DEBOUNCE_MS);
+      if (this.meta.enabled) this.scheduleInternal(SYNC_DEBOUNCE_MS);
+    });
+  }
+
+  runLocalMutation<T>(mutation: () => Promise<T>): Promise<T> {
+    return this.enqueue(async () => {
+      await this.ensureLoaded();
+      let result: T | undefined;
+      let failure: unknown = null;
+      try {
+        result = await mutation();
+      } catch (error) {
+        failure = error;
+      }
+      if (this.meta) {
+        const changed = await this.observeLocalLocked();
+        if (changed) {
+          await this.saveMeta();
+          if (this.meta.enabled) this.scheduleInternal(SYNC_DEBOUNCE_MS);
+        }
+      }
+      if (failure !== null) throw failure;
+      return result as T;
     });
   }
 
@@ -223,7 +251,14 @@ export class ConfigSync {
       const changed = await this.observeLocalLocked();
       if (changed) this.meta.pending = true;
       await this.saveMeta();
-      await this.syncNowLocked();
+      this.syncing = true;
+      try {
+        await this.syncNowLocked();
+      } catch {
+        await this.fail('FAILED', true);
+      } finally {
+        this.syncing = false;
+      }
       return this.status();
     });
   }
@@ -471,7 +506,13 @@ export class ConfigSync {
       return;
     }
 
-    const parsed = await this.parseRemote(raw);
+    let parsed: ParsedRemote;
+    try {
+      parsed = await this.parseRemote(raw);
+    } catch {
+      await this.fail('INVALID_DATA', false);
+      return;
+    }
     if (parsed.kind === 'error') {
       await this.fail(parsed.code, parsed.code === 'INCOMPLETE');
       return;
@@ -487,6 +528,7 @@ export class ConfigSync {
       clocks: meta.clocks,
       hlc: meta.hlc,
       remote: snapshot,
+      remoteInitialized: parsed.kind === 'ok',
       builtinIds: local.builtinIds,
       deviceId: meta.deviceId,
       now: nowMs,
