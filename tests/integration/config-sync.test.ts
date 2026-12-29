@@ -410,6 +410,42 @@ describe('config sync integration', () => {
     expect(stateB.settings.lockDelayMinutes).toBe(7);
   });
 
+  it('commits merged baseline before runtime side effects so a runtime failure does not publish stale edits', async () => {
+    const remote = new MemoryStorage();
+    const a = createDevice(remote, 'a', { now: 500_000 });
+    const b = createDevice(remote, 'b', { now: 500_000 });
+    await setupDevice(a);
+    await setupDevice(b);
+
+    b.setNow(501_000);
+    await b.service.updateSettings({ idleThresholdMinutes: 60 });
+    await b.service.syncNow();
+
+    let failRuntime = true;
+    const setIdle = a.browser.setIdleDetectionInterval.bind(a.browser);
+    a.browser.setIdleDetectionInterval = (seconds: number) => {
+      if (failRuntime) {
+        failRuntime = false;
+        throw new Error('runtime failure');
+      }
+      setIdle(seconds);
+    };
+    a.setNow(502_000);
+    const failed = await a.service.syncNow();
+    expect(failed.state).toBe('error');
+    expect((await a.service.getState()).settings.idleThresholdMinutes).toBe(60);
+
+    b.setNow(503_000);
+    await b.service.updateSettings({ idleThresholdMinutes: 70 });
+    await b.service.syncNow();
+
+    a.setNow(504_000);
+    await a.service.syncNow();
+    await b.service.syncNow();
+    expect((await a.service.getState()).settings.idleThresholdMinutes).toBe(70);
+    expect((await b.service.getState()).settings.idleThresholdMinutes).toBe(70);
+  });
+
   it('pauses on unsupported versions, incomplete remote and invalid records without writing', async () => {
     const cases: Array<{ name: string; setup: (remote: MemoryStorage) => void; error: string }> = [
       {
@@ -486,6 +522,17 @@ describe('config sync integration', () => {
         },
         error: 'INVALID_DATA',
       },
+      {
+        name: 'object prototype property strategy id',
+        setup: (remote) => {
+          remote.data[SYNC_META_KEY] = { v: 1 };
+          remote.data[strategyRecordKey('toString')] = settingRecord(
+            [1, 0, 'x'],
+            strategyRecordValue('toString', conditionExpression()),
+          );
+        },
+        error: 'INVALID_DATA',
+      },
     ];
 
     for (const item of cases) {
@@ -496,6 +543,7 @@ describe('config sync integration', () => {
       const status = await setupDevice(a);
       expect(status.state, item.name).toBe('error');
       expect(status.error, item.name).toBe(item.error);
+      expect(a.browser.alarms.has(ALARM_SYNC), item.name).toBe(false);
       expect(JSON.stringify(remote.data), item.name).toBe(before);
     }
   });
@@ -620,6 +668,39 @@ describe('config sync integration', () => {
     await a.service.syncNow();
     expect((await a.service.getState()).settings.activeStrategyId).toBe('ghost');
     expect((await a.service.getState()).settings.quickStrategyIds).toEqual(['ghost']);
+  });
+
+  it('keeps local edits to deferred fields pending until the remote reference resolves', async () => {
+    const remote = new MemoryStorage();
+    remote.data[SYNC_META_KEY] = { v: 1 };
+    remote.data[settingRecordKey('activeStrategyId')] = settingRecord([900, 0, 'other'], 'ghost');
+    remote.data[settingRecordKey('quickStrategyIds')] = settingRecord([900, 0, 'other'], ['ghost']);
+    const a = createDevice(remote, 'a', { now: 1_200_000 });
+    await setupDevice(a);
+    const custom = await addStrategy(a, 'Local', { activate: true });
+    await a.service.setQuickStrategies([custom.id]);
+
+    const deferred = await a.service.syncNow();
+    expect(deferred.state).toBe('pending');
+    expect((await a.service.getState()).settings.activeStrategyId).toBe(custom.id);
+    expect(remote.data[settingRecordKey('activeStrategyId')]).toEqual(settingRecord([900, 0, 'other'], 'ghost'));
+    expect(remote.data[settingRecordKey('quickStrategyIds')]).toEqual(settingRecord([900, 0, 'other'], ['ghost']));
+
+    const ghost: Strategy = {
+      id: 'ghost',
+      name: 'Ghost',
+      builtin: false,
+      expression: conditionExpression(),
+      createdAt: 1,
+      updatedAt: 1,
+      lastPreviewHash: null,
+      lastPreviewAt: null,
+    };
+    remote.data[strategyRecordKey('ghost')] = await encodeSyncRecord([1_000, 0, 'other'], ghost);
+    const resolved = await a.service.syncNow();
+    expect(resolved.state).toBe('synced');
+    expect((remote.data[settingRecordKey('activeStrategyId')] as { v: unknown }).v).toBe(custom.id);
+    expect((remote.data[settingRecordKey('quickStrategyIds')] as { v: unknown }).v).toEqual([custom.id]);
   });
 
   it('repairs a deferred reference once a remote tombstone proves the strategy is gone', async () => {

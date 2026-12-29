@@ -1,23 +1,9 @@
 import type { Clock } from '../../shared/types';
+import { isClock } from './clock';
 import { SYNC_COMPRESSION_THRESHOLD_BYTES, SYNC_DECOMPRESSED_LIMIT_BYTES } from './model';
 
 export type EncodedRecord = { c: Clock; v?: unknown; z?: string };
 export type DecodedRecord = { clock: Clock; value: unknown };
-
-export function isClock(value: unknown): value is Clock {
-  return (
-    Array.isArray(value) &&
-    value.length === 3 &&
-    typeof value[0] === 'number' &&
-    Number.isFinite(value[0]) &&
-    value[0] >= 0 &&
-    typeof value[1] === 'number' &&
-    Number.isInteger(value[1]) &&
-    value[1] >= 0 &&
-    typeof value[2] === 'string' &&
-    value[2].length > 0
-  );
-}
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';

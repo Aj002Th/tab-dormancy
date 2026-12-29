@@ -1007,6 +1007,32 @@ test('settings refreshes a clean form when background sync merges remote setting
   await expect(dashboard.getByTestId('settings-lock-delay')).toHaveValue('7');
 });
 
+test('settings locks configuration fields while a sync action is in flight', async ({ context, extensionId }) => {
+  const dashboard = await context.newPage();
+  await dashboard.addInitScript(() => {
+    const original = chrome.runtime.sendMessage;
+    Object.defineProperty(chrome.runtime, 'sendMessage', {
+      configurable: true,
+      value: async (message: { type?: string }, ...args: unknown[]) => {
+        if (message?.type === 'sync.enable') {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+        }
+        return (original as (...rest: unknown[]) => unknown).apply(chrome.runtime, [message, ...args]);
+      },
+    });
+  });
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#/settings`);
+  await dashboard.locator('.settings-sections').waitFor();
+  await dashboard.getByTestId('settings-sync-enabled').check();
+  await expect(dashboard.getByTestId('settings-idle')).toBeDisabled();
+  await expect(dashboard.getByTestId('settings-theme')).toBeDisabled();
+  await expect(dashboard.getByTestId('settings-protected-patterns')).toBeDisabled();
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('正在同步');
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('已同步');
+  await expect(dashboard.getByTestId('settings-idle')).toBeEnabled();
+  await expect(dashboard.getByTestId('settings-theme')).toBeEnabled();
+});
+
 test('settings surfaces background sync errors, guards dirty forms and resets corrupt cloud data', async ({
   context,
   extensionId,

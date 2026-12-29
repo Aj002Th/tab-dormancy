@@ -68,22 +68,16 @@ export class TabDormancyService {
         const [settings, strategies] = await Promise.all([deps.repo.getSettings(), deps.repo.getStrategies()]);
         return { settings, strategies };
       },
-      applyConfig: (config) => this.applySyncedConfig(config.settings, config.strategies),
+      writeConfig: (config) => this.deps.repo.setConfig(config.settings, config.strategies),
+      applyRuntime: (config) => this.applySyncedConfig(config.settings),
     });
   }
 
-  private async applySyncedConfig(settings: Settings, strategies: Strategy[]): Promise<void> {
-    const previous = await this.deps.repo.getSettings();
-    await this.deps.repo.setConfig(settings, strategies);
+  private async applySyncedConfig(settings: Settings): Promise<void> {
     this.applyLocale(settings.language);
     await this.deps.browser.setIdleDetectionInterval(settings.idleThresholdMinutes * 60);
     if (!settings.lockCleanupEnabled) await this.deps.browser.clearAlarm(ALARM_LOCKED);
-    if (
-      previous.historyRetentionDays !== settings.historyRetentionDays ||
-      previous.historyMaxRecords !== settings.historyMaxRecords
-    ) {
-      await this.pruneHistory();
-    }
+    await this.pruneHistory();
   }
 
   async getSyncStatus(): Promise<SyncStatus> {

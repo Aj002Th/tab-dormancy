@@ -1,5 +1,5 @@
 import { CONFIG_APP, CONFIG_VERSION, parseConfigBundle } from '../core/config';
-import { INITIAL_CLOCK_STATE, observeClock } from '../core/sync/clock';
+import { compareClock, INITIAL_CLOCK_STATE, observeClock, tickClock } from '../core/sync/clock';
 import { decodeSyncRecord, encodeSyncRecord } from '../core/sync/codec';
 import { fingerprintStrategy } from '../core/sync/fingerprint';
 import { mergeSyncConfig } from '../core/sync/merge';
@@ -39,7 +39,8 @@ export type ConfigSyncDeps = {
   now: () => number;
   id: () => string;
   readConfig: () => Promise<{ settings: Settings; strategies: Strategy[] }>;
-  applyConfig: (config: { settings: Settings; strategies: Strategy[] }) => Promise<void>;
+  writeConfig: (config: { settings: Settings; strategies: Strategy[] }) => Promise<void>;
+  applyRuntime: (config: { settings: Settings; strategies: Strategy[] }) => Promise<void>;
 };
 
 type LocalConfig = {
@@ -54,7 +55,7 @@ type ParsedRemote =
   | { kind: 'ok'; snapshot: SyncRemoteSnapshot }
   | { kind: 'error'; code: SyncErrorCode };
 
-const RESERVED_STRATEGY_IDS = new Set(['__proto__', 'prototype', 'constructor']);
+const RESERVED_STRATEGY_IDS = new Set([...Object.getOwnPropertyNames(Object.prototype), 'prototype']);
 
 const EMPTY_SNAPSHOT: SyncRemoteSnapshot = { settings: {}, strategies: {} };
 
@@ -398,13 +399,14 @@ export class ConfigSync {
     const currentFingerprints = await fingerprintMap(local.custom);
     const known = { ...this.meta.knownStrategies };
     for (const strategy of local.custom) {
-      if (known[strategy.id] !== currentFingerprints[strategy.id]) {
+      const previous = Object.hasOwn(known, strategy.id) ? known[strategy.id] : undefined;
+      if (previous !== currentFingerprints[strategy.id]) {
         this.meta.clocks.strategies[strategy.id] = this.tick();
         changed = true;
       }
     }
     for (const id of Object.keys(known)) {
-      if (!(id in currentFingerprints)) {
+      if (!Object.hasOwn(currentFingerprints, id)) {
         this.meta.clocks.strategies[id] = this.tick();
         changed = true;
       }
@@ -417,15 +419,9 @@ export class ConfigSync {
 
   private tick(): Clock {
     if (!this.meta) throw new Error('sync state missing');
-    const state = this.meta.hlc;
-    const now = this.deps.now();
-    if (now > state.millis) {
-      this.meta.hlc = { millis: now, counter: 0 };
-      return [now, 0, this.meta.deviceId];
-    }
-    const next = { millis: state.millis, counter: state.counter + 1 };
-    this.meta.hlc = next;
-    return [next.millis, next.counter, this.meta.deviceId];
+    const next = tickClock(this.meta.hlc, this.deps.now(), this.meta.deviceId);
+    this.meta.hlc = next.state;
+    return next.clock;
   }
 
   private async parseRemote(raw: Record<string, unknown>): Promise<ParsedRemote> {
@@ -494,7 +490,7 @@ export class ConfigSync {
       return;
     }
     if (parsed.kind === 'error') {
-      await this.fail(parsed.code, parsed.code === 'INCOMPLETE');
+      await this.fail(parsed.code, false);
       return;
     }
     const snapshot = parsed.kind === 'ok' ? parsed.snapshot : EMPTY_SNAPSHOT;
@@ -523,12 +519,22 @@ export class ConfigSync {
     }
     for (const id of pruneIds) delete merged.clocks.strategies[id];
 
+    let hasDeferredLocalEdit = false;
+    for (const field of merged.deferredFields) {
+      const remoteRecord = snapshot.settings[field];
+      const localClock = merged.clocks.settings[field];
+      if (!remoteRecord || !localClock) continue;
+      if (compareClock(localClock, remoteRecord.clock) >= 0) hasDeferredLocalEdit = true;
+    }
+
     const settingsChanged = !deepEqual(merged.settings, local.settings);
     const strategiesChanged = !deepEqual(merged.strategies, local.custom);
-    if (settingsChanged || strategiesChanged) {
-      const builtins = local.strategies.filter((strategy) => strategy.builtin);
+    const configChanged = settingsChanged || strategiesChanged;
+    const builtins = local.strategies.filter((strategy) => strategy.builtin);
+    const nextConfig = { settings: merged.settings, strategies: [...builtins, ...merged.strategies] };
+    if (configChanged) {
       try {
-        await this.deps.applyConfig({ settings: merged.settings, strategies: [...builtins, ...merged.strategies] });
+        await this.deps.writeConfig(nextConfig);
       } catch {
         await this.fail('FAILED', false);
         return;
@@ -538,6 +544,14 @@ export class ConfigSync {
     meta.clocks = merged.clocks;
     meta.knownSettings = cloneSettings(merged.settings);
     meta.knownStrategies = await fingerprintMap(merged.strategies);
+    if (configChanged) {
+      try {
+        await this.deps.applyRuntime(nextConfig);
+      } catch {
+        await this.fail('FAILED', false);
+        return;
+      }
+    }
 
     const publish: Record<string, unknown> = {};
     const removeKeys: string[] = [];
@@ -599,8 +613,8 @@ export class ConfigSync {
     const candidate: Record<string, unknown> = { ...raw };
     for (const key of removeKeys) delete candidate[key];
     for (const [key, value] of Object.entries(publish)) candidate[key] = value;
-    const hasUnpublished = Object.keys(publish).length > 0 || removeKeys.length > 0;
-    if (hasUnpublished) meta.pending = true;
+    const hasWrites = Object.keys(publish).length > 0 || removeKeys.length > 0;
+    if (hasWrites || hasDeferredLocalEdit) meta.pending = true;
 
     const quota = checkSyncQuota(candidate);
     if (!quota.ok) {
@@ -608,7 +622,7 @@ export class ConfigSync {
       return;
     }
 
-    if (hasUnpublished) {
+    if (hasWrites) {
       try {
         if (removeKeys.length > 0) await this.deps.browser.storageSync.remove(removeKeys);
         if (Object.keys(publish).length > 0) await this.deps.browser.storageSync.set(publish);
@@ -619,7 +633,7 @@ export class ConfigSync {
       }
     }
 
-    meta.pending = false;
+    meta.pending = hasDeferredLocalEdit;
     meta.lastError = null;
     meta.lastSyncedAt = nowMs;
     meta.usedBytes = totalSyncBytes(candidate);

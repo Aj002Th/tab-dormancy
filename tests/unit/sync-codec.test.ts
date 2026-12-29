@@ -56,6 +56,8 @@ describe('sync record codec', () => {
     expect(await decodeSyncRecord({ c: [1, 0, ''], v: 1 })).toBeNull();
     expect(await decodeSyncRecord({ c: [1, 1.5, 'a'], v: 1 })).toBeNull();
     expect(await decodeSyncRecord({ c: [-1, 0, 'a'], v: 1 })).toBeNull();
+    expect(await decodeSyncRecord({ c: [Number.MAX_SAFE_INTEGER + 1, 0, 'a'], v: 1 })).toBeNull();
+    expect(await decodeSyncRecord({ c: [1, Number.MAX_SAFE_INTEGER + 1, 'a'], v: 1 })).toBeNull();
     expect(await decodeSyncRecord({ c: clock, z: 123 })).toBeNull();
     expect(await decodeSyncRecord({ c: clock, z: 'not base64!' })).toBeNull();
     expect(await decodeSyncRecord({ c: clock, z: btoa('not gzip') })).toBeNull();

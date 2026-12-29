@@ -208,10 +208,10 @@ export function SettingsPage() {
       setSyncStatus(nextSync);
       const guard = liveState.current;
       if (!guard.ready || guard.saving || guard.syncBusy || guard.ioBusy || guard.pendingImport) return;
-      applyTheme(next.settings.theme);
-      applyLanguage(next.settings.language);
       setState(next);
       if (!guard.dirty) {
+        applyTheme(next.settings.theme);
+        applyLanguage(next.settings.language);
         setSaved(next.settings);
         setForm(toSettingsForm(next.settings));
       } else if (guard.form && guard.saved) {
@@ -303,7 +303,7 @@ export function SettingsPage() {
   }
 
   async function save() {
-    if (!form || saving) return;
+    if (!form || saving || syncBusy) return;
     const result = validateSettingsForm(form);
     if (!result.patch) {
       const first = Object.keys(result.errors)[0] as keyof SettingsForm | undefined;
@@ -341,7 +341,7 @@ export function SettingsPage() {
   }
 
   function applyRestoreDefaults() {
-    if (!form || !saved) return;
+    if (!form || !saved || saving || syncBusy) return;
     const next = toSettingsForm(DEFAULT_SETTINGS);
     setForm(next);
     setFieldErrors({});
@@ -351,7 +351,7 @@ export function SettingsPage() {
   }
 
   function discardChanges() {
-    if (!saved || saving) return;
+    if (!saved || saving || syncBusy) return;
     setForm(toSettingsForm(saved));
     setFieldErrors({});
     setConfirmAction(null);
@@ -540,7 +540,7 @@ export function SettingsPage() {
         </div>
       </header>
 
-      <div class="settings-sections">
+      <fieldset class="settings-sections" disabled={saving || syncBusy}>
         <section class="settings-section">
           <div class="settings-section-head">
             <h3>{t('settings.appearance')}</h3>
@@ -982,7 +982,7 @@ export function SettingsPage() {
             )}
           </div>
         </section>
-      </div>
+      </fieldset>
 
       {confirmAction && (
         <div
@@ -1021,14 +1021,14 @@ export function SettingsPage() {
         <div class="row">
           <Button
             onClick={requestRestoreDefaults}
-            disabled={saving || atDefaults || confirmAction !== null}
+            disabled={saving || syncBusy || atDefaults || confirmAction !== null}
             data-testid="settings-restore-defaults"
           >
             {t('common.restoreDefaults')}
           </Button>
           <Button
             onClick={discardChanges}
-            disabled={!dirty || saving || confirmAction !== null}
+            disabled={!dirty || saving || syncBusy || confirmAction !== null}
             data-testid="settings-discard"
           >
             {t('common.discard')}
@@ -1036,7 +1036,7 @@ export function SettingsPage() {
           <Button
             variant="primary"
             onClick={() => void save()}
-            disabled={!dirty || saving || confirmAction !== null}
+            disabled={!dirty || saving || syncBusy || confirmAction !== null}
             data-testid="settings-save"
           >
             {saving ? t('common.saving') : t('settings.save')}

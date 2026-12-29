@@ -30,6 +30,12 @@ describe('sync clock', () => {
     });
   });
 
+  it('bumps millis instead of overflowing when the counter is exhausted', () => {
+    const ticked = tickClock({ millis: 100, counter: Number.MAX_SAFE_INTEGER }, 50, 'me');
+    expect(ticked.clock).toEqual([101, 0, 'me']);
+    expect(compareClock(ticked.clock, [100, Number.MAX_SAFE_INTEGER, 'zzz'])).toBeGreaterThan(0);
+  });
+
   it('does not move the clock backwards when observing an older clock', () => {
     expect(observeClock({ millis: 5_000, counter: 2 }, clock(1_000, 99, 'old'))).toEqual({
       millis: 5_000,

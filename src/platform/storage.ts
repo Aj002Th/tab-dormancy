@@ -1,3 +1,4 @@
+import { isClock, isClockState } from '../core/sync/clock';
 import { DEFAULT_PROTECTED_PATTERNS, DEFAULT_SETTINGS, LIMITS, STORAGE_KEYS } from '../shared/constants';
 import { isLanguage, languageOf } from '../shared/language';
 import { isValidProtectedPattern, normalizeProtectedPatterns } from '../shared/protection';
@@ -347,24 +348,9 @@ const SYNC_ERROR_CODES = new Set([
   'FAILED',
 ]);
 
-function isStoredClock(value: unknown): boolean {
-  return (
-    Array.isArray(value) &&
-    value.length === 3 &&
-    typeof value[0] === 'number' &&
-    Number.isFinite(value[0]) &&
-    value[0] >= 0 &&
-    typeof value[1] === 'number' &&
-    Number.isInteger(value[1]) &&
-    value[1] >= 0 &&
-    typeof value[2] === 'string' &&
-    value[2].length > 0
-  );
-}
-
 function isClockMap(value: unknown): value is Record<string, [number, number, string]> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  return Object.values(value).every(isStoredClock);
+  return Object.values(value).every(isClock);
 }
 
 function isLocalSyncState(value: unknown): value is LocalSyncState {
@@ -372,19 +358,7 @@ function isLocalSyncState(value: unknown): value is LocalSyncState {
   const state = value as Record<string, unknown>;
   if (state.version !== 1 || typeof state.enabled !== 'boolean') return false;
   if (typeof state.deviceId !== 'string' || state.deviceId.length === 0) return false;
-  const hlc = state.hlc as Record<string, unknown> | undefined;
-  if (
-    !hlc ||
-    typeof hlc !== 'object' ||
-    typeof hlc.millis !== 'number' ||
-    !Number.isFinite(hlc.millis) ||
-    hlc.millis < 0 ||
-    typeof hlc.counter !== 'number' ||
-    !Number.isInteger(hlc.counter) ||
-    hlc.counter < 0
-  ) {
-    return false;
-  }
+  if (!isClockState(state.hlc)) return false;
   if (!isSettings(state.knownSettings)) return false;
   const knownStrategies = state.knownStrategies as Record<string, unknown> | undefined;
   if (
