@@ -47,6 +47,25 @@ describe('install info', () => {
     });
   });
 
+  it('falls back to unknown when chrome is undefined', async () => {
+    vi.stubGlobal('chrome', undefined);
+    await expect(readInstallInfo()).resolves.toEqual({
+      installType: 'unknown',
+      unpacked: false,
+    });
+  });
+
+  it('falls back to unknown when getSelf returns a malformed result', async () => {
+    await expect(readInstallInfo(async () => null as never)).resolves.toEqual({
+      installType: 'unknown',
+      unpacked: false,
+    });
+    await expect(readInstallInfo(async () => ({ installType: 42 as never }))).resolves.toEqual({
+      installType: 'unknown',
+      unpacked: false,
+    });
+  });
+
   it('caches the result of getInstallInfo', async () => {
     const getSelf = vi.fn(async () => ({ installType: 'development' }));
     vi.stubGlobal('chrome', { management: { getSelf } });
