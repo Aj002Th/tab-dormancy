@@ -42,6 +42,8 @@ test('settings and diagnostics render in English', async ({ context, extensionId
   await expect(page.getByRole('heading', { name: 'Diagnostics', exact: true })).toBeVisible();
   await expect(page.getByTestId('diagnostics-status')).toHaveText('All available');
   await expect(page.getByTestId('diagnostics-item-lastAccessed')).toContainText('Available');
+  await expect(page.getByText('Install source')).toBeVisible();
+  await expect(page.getByTestId('diagnostics-install-type')).toHaveText('Unpacked (developer)');
 });
 
 test('tabs page renders in English', async ({ context, extensionId }) => {

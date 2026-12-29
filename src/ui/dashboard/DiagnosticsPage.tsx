@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { getInstallInfo, type InstallInfo } from '../../platform/install-info';
 import { t } from '../../shared/i18n';
 import type { StateSnapshot } from '../../shared/types';
 import { messageOf, send } from '../api';
@@ -7,6 +8,7 @@ import { Button } from '../components/Button';
 import { Spinner } from '../components/Spinner';
 import { useLocale } from '../i18n';
 import { type CapabilityViewItem, capabilityView } from './capability-view';
+import { installTypeLabel } from './install-type-label';
 
 function StatusMark({ available }: { available: boolean }) {
   return (
@@ -52,6 +54,7 @@ function renderCapabilities(items: CapabilityViewItem[]) {
 export function DiagnosticsPage() {
   const locale = useLocale();
   const [state, setState] = useState<StateSnapshot | null>(null);
+  const [install, setInstall] = useState<InstallInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
@@ -60,6 +63,9 @@ export function DiagnosticsPage() {
     let alive = true;
     setLoading(true);
     setError(null);
+    void getInstallInfo().then((next) => {
+      if (alive) setInstall(next);
+    });
     void send<StateSnapshot>({ type: 'state.get' })
       .then((next) => {
         if (!alive) return;
@@ -127,6 +133,21 @@ export function DiagnosticsPage() {
             <p class="support-summary" data-testid="diagnostics-summary">
               {support.summary}
             </p>
+          </div>
+
+          <div class="support-identity">
+            <div class="support-identity-row">
+              <span class="support-identity-label">{t('diagnostics.installSource')}</span>
+              <span class="support-identity-value" data-testid="diagnostics-install-type">
+                {installTypeLabel(install?.installType ?? 'unknown', locale)}
+              </span>
+            </div>
+            <div class="support-identity-row">
+              <span class="support-identity-label">{t('diagnostics.extensionId')}</span>
+              <code class="support-identity-value" data-testid="diagnostics-extension-id">
+                {chrome.runtime.id}
+              </code>
+            </div>
           </div>
 
           <ul class="capability-list">{renderCapabilities(support.items)}</ul>

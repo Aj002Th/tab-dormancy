@@ -362,6 +362,14 @@ export const en: Record<MessageKey, Message> = {
   'diagnostics.summaryAll': 'All capabilities used by your rules are available.',
   'diagnostics.summarySome': ({ count }) =>
     `${count} ${Number(count) === 1 ? 'capability is' : 'capabilities are'} unavailable, so related rules will not run.`,
+  'diagnostics.installSource': 'Install source',
+  'diagnostics.extensionId': 'Extension ID',
+  'diagnostics.installType.development': 'Unpacked (developer)',
+  'diagnostics.installType.normal': 'Store install',
+  'diagnostics.installType.sideload': 'Sideloaded',
+  'diagnostics.installType.admin': 'Managed by policy',
+  'diagnostics.installType.other': 'Other',
+  'diagnostics.installType.unknown': 'Unknown',
   // --- capabilities ---
   'capabilities.lastAccessed.label': 'Last visit time',
   'capabilities.lastAccessed.available': 'Rules based on time since last visit depend on it.',

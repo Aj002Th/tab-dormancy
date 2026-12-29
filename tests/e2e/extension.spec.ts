@@ -726,6 +726,13 @@ test('diagnostics page shows browser capabilities outside settings', async ({ co
   }
 });
 
+test('diagnostics shows install source and extension id', async ({ context, extensionId }) => {
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/dashboard.html#/diagnostics`);
+  await expect(page.getByTestId('diagnostics-install-type')).toHaveText('未打包（开发者加载）');
+  await expect(page.getByTestId('diagnostics-extension-id')).toHaveText(extensionId);
+});
+
 test('strategy warnings appear on every dashboard page and refresh from storage', async ({ context, extensionId }) => {
   const dashboard = await context.newPage();
   await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#/tabs`);
