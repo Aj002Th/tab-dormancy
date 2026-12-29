@@ -141,6 +141,7 @@ export const zh = {
   'operators.inDomainList': '在域名列表中',
   'operators.matchesGlob': '匹配通配符',
   // --- validation ---
+  'validation.BAD_NODE': '规则表达式格式无效',
   'validation.BAD_ID': '节点缺少 ID',
   'validation.DUPLICATE_ID': '节点 ID 重复：{id}',
   'validation.TOO_DEEP': '表达式深度不能超过 {max}',
@@ -252,7 +253,7 @@ export const zh = {
   'summary.boolean.onlyTabInWindow': '窗口唯一',
   // --- settings ---
   'settings.title': '设置',
-  'settings.subtitle': '只使用 Chrome 原生状态，不采集使用数据，不发网络请求。',
+  'settings.subtitle': '使用浏览器原生能力；云同步默认开启、可随时关闭，只通过浏览器账号进行，不采集使用数据。',
   'settings.loading': '正在加载设置…',
   'settings.save': '保存设置',
   'settings.appearance': '外观',
@@ -310,6 +311,31 @@ export const zh = {
   'settings.importConfirm': '导入“{file}”中的 {count} 个自定义策略？这会替换本机当前的全部自定义策略和设置。',
   'settings.importInvalid': '该文件不是有效的 Tab Dormancy 配置文件。',
   'settings.imported': '已导入 {count} 个策略',
+  'settings.sync': '云同步',
+  'settings.syncHelp':
+    '默认开启，可随时关闭。通过浏览器自带的账号同步在设备间同步设置和自定义策略，不使用扩展自己的服务器；关闭后不会删除云端已有数据。',
+  'settings.syncEnable': '在此设备启用同步',
+  'settings.syncEnableHelp':
+    '需要浏览器账号已开启同步功能；只在同一 Chrome 账号或同一 Edge 账号的设备间生效，不同步关闭历史、标签页或清理记录。',
+  'settings.syncSaveFirst': '请先保存或放弃未保存的修改，再切换云同步。',
+  'settings.syncDisabled': '未开启。开启后会在同一浏览器账号的设备间同步设置和自定义策略。',
+  'settings.syncSynced': '已同步',
+  'settings.syncSyncedAt': '已同步 · 上次同步：{time}',
+  'settings.syncPending': '有本地修改，等待同步…',
+  'settings.syncSyncing': '正在同步…',
+  'settings.syncRetry': '重试同步',
+  'settings.syncReset': '用本机配置覆盖云端',
+  'settings.syncResetConfirm':
+    '这会删除云端同步的设置和自定义策略，并用本机当前配置重新发布。其他设备随后会同步到本机配置，此操作无法撤销。',
+  'settings.syncResetConfirmAction': '确认覆盖云端',
+  'settings.syncErrorUnsupported': '云端数据来自更新版本的扩展，已暂停同步。请更新扩展后再试。',
+  'settings.syncErrorIncomplete': '云端同步数据不完整，已暂停同步。本机配置未受影响。',
+  'settings.syncErrorInvalidData': '云端同步数据损坏，已暂停同步。本机配置未受影响。',
+  'settings.syncErrorLocalCorrupt': '本机同步状态损坏，已暂停同步。重新开启同步可重新建立同步状态。',
+  'settings.syncErrorTooLarge': '配置超过浏览器同步空间（约 100 KB），已暂停同步。请精简策略或使用导出/导入。',
+  'settings.syncErrorItemTooLarge': '单条配置超过浏览器同步上限（8 KB），已暂停同步。请精简对应策略或保护名单。',
+  'settings.syncErrorRateLimited': '浏览器暂时限制了同步写入，稍后会自动重试。',
+  'settings.syncErrorFailed': '同步失败，稍后会自动重试。',
   // --- diagnostics ---
   'diagnostics.title': '诊断',
   'diagnostics.subtitle': '只读信息，用于判断规则能否在当前浏览器中执行。',

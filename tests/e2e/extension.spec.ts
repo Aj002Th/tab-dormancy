@@ -947,6 +947,133 @@ test('settings exports and imports configuration', async ({ context, extensionId
   await expect(dashboard.getByText('Imported E2E')).toBeVisible();
 });
 
+test('cloud sync is enabled by default and an explicit opt-out persists', async ({ context, extensionId }) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#/settings`);
+  await dashboard.locator('.settings-sections').waitFor();
+
+  const toggle = dashboard.getByTestId('settings-sync-enabled');
+  const status = dashboard.getByTestId('settings-sync-status');
+  await expect(toggle).toBeChecked();
+  await expect(status).toContainText('已同步');
+
+  await toggle.uncheck();
+  await expect(toggle).not.toBeChecked();
+  await expect(status).toContainText('未开启');
+
+  await dashboard.reload();
+  await dashboard.locator('.settings-sections').waitFor();
+  await expect(dashboard.getByTestId('settings-sync-enabled')).not.toBeChecked();
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('未开启');
+
+  await dashboard.getByTestId('settings-sync-enabled').check();
+  await expect(dashboard.getByTestId('settings-sync-enabled')).toBeChecked();
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('已同步');
+  await dashboard.reload();
+  await dashboard.locator('.settings-sections').waitFor();
+  await expect(dashboard.getByTestId('settings-sync-enabled')).toBeChecked();
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('已同步');
+});
+
+test('settings refreshes a clean form when background sync merges remote settings', async ({
+  context,
+  extensionId,
+}) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#/settings`);
+  await dashboard.locator('.settings-sections').waitFor();
+  await dashboard.getByTestId('settings-sync-enabled').check();
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('已同步');
+
+  await dashboard.evaluate(async () => {
+    await chrome.storage.sync.set({
+      'tds:setting:idleThresholdMinutes': {
+        c: [Date.now() + 60_000_000, 0, 'e2e-remote'],
+        v: 42,
+      },
+    });
+  });
+  await expect(dashboard.getByTestId('settings-idle')).toHaveValue('42');
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('已同步');
+
+  await dashboard.getByTestId('settings-idle').fill('99');
+  await dashboard.evaluate(async () => {
+    const clock = [Date.now() + 120_000_000, 0, 'e2e-remote-2'];
+    await chrome.storage.sync.set({
+      'tds:setting:idleThresholdMinutes': { c: clock, v: 43 },
+      'tds:setting:lockDelayMinutes': { c: clock, v: 7 },
+    });
+  });
+  await expect(dashboard.getByTestId('settings-lock-delay')).toHaveValue('7');
+  await expect(dashboard.getByTestId('settings-idle')).toHaveValue('99');
+  await dashboard.getByTestId('settings-discard').click();
+  await expect(dashboard.getByTestId('settings-idle')).toHaveValue('43');
+  await expect(dashboard.getByTestId('settings-lock-delay')).toHaveValue('7');
+});
+
+test('settings locks configuration fields while a sync action is in flight', async ({ context, extensionId }) => {
+  const dashboard = await context.newPage();
+  await dashboard.addInitScript(() => {
+    const original = chrome.runtime.sendMessage;
+    Object.defineProperty(chrome.runtime, 'sendMessage', {
+      configurable: true,
+      value: async (message: { type?: string }, ...args: unknown[]) => {
+        if (message?.type === 'sync.enable') {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+        }
+        return (original as (...rest: unknown[]) => unknown).apply(chrome.runtime, [message, ...args]);
+      },
+    });
+  });
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#/settings`);
+  await dashboard.locator('.settings-sections').waitFor();
+  const toggle = dashboard.getByTestId('settings-sync-enabled');
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await expect(toggle).not.toBeChecked();
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('未开启');
+  await toggle.check();
+  await expect(dashboard.getByTestId('settings-idle')).toBeDisabled();
+  await expect(dashboard.getByTestId('settings-theme')).toBeDisabled();
+  await expect(dashboard.getByTestId('settings-protected-patterns')).toBeDisabled();
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('正在同步');
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('已同步');
+  await expect(dashboard.getByTestId('settings-idle')).toBeEnabled();
+  await expect(dashboard.getByTestId('settings-theme')).toBeEnabled();
+});
+
+test('settings surfaces background sync errors, guards dirty forms and resets corrupt cloud data', async ({
+  context,
+  extensionId,
+}) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#/settings`);
+  await dashboard.locator('.settings-sections').waitFor();
+  const status = dashboard.getByTestId('settings-sync-status');
+  await dashboard.getByTestId('settings-sync-enabled').check();
+  await expect(status).toContainText('已同步');
+
+  await dashboard.evaluate(async () => {
+    await chrome.storage.sync.set({
+      'tds:setting:theme': { c: [9_000_000_000_000, 0, 'e2e-corrupt'], v: 'sepia' },
+    });
+  });
+  await expect(status).toContainText('云端同步数据损坏');
+  await expect(dashboard.getByTestId('settings-sync-reset')).toBeVisible();
+
+  await dashboard.getByTestId('settings-idle').fill('20');
+  await expect(dashboard.getByTestId('settings-sync-retry')).toBeDisabled();
+  await expect(dashboard.getByTestId('settings-sync-reset')).toBeDisabled();
+  await dashboard.getByTestId('settings-discard').click();
+  await expect(dashboard.getByTestId('settings-sync-reset')).toBeEnabled();
+
+  await dashboard.getByTestId('settings-sync-reset').click();
+  await expect(dashboard.getByTestId('settings-sync-reset-confirm')).toBeVisible();
+  await dashboard.getByTestId('settings-sync-reset-confirm').click();
+  await expect(status).toContainText('已同步');
+  await expect(dashboard.getByTestId('settings-sync-reset')).toHaveCount(0);
+});
+
 test('popup shows the installed version', async ({ context, extensionId }) => {
   const manifest = JSON.parse(await readFile('dist/manifest.json', 'utf8')) as { version: string };
   const popup = await context.newPage();

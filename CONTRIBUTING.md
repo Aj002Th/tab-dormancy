@@ -43,6 +43,7 @@ Key design decisions:
 - **Capability detection and degradation**: detects at runtime whether `lastAccessed`, `frozen`, `tabGroups`, and `sessions` are available; unsupported facts are disabled in the editor, and strategies containing them pause automatic cleanup.
 - **Sharded history storage**: `history:index` stores summaries and `history:item:<id>` stores full records, avoiding rewriting all history on every update.
 - **Temporary session ID**: the browser session ID is stored in `chrome.storage.session` to correctly distinguish original windows during restore, avoiding incorrect merging when `windowId` is reused after a browser restart.
+- **Optional configuration sync**: `src/core/sync` holds pure logic (HLC clocks, record codec, per-field/per-strategy LWW merge); `src/background/config-sync.ts` handles local change detection, remote validation, quota preflight, debounce/retry, and writing merged config back locally. Remote data uses only `tds:` keys in `chrome.storage.sync`; sync metadata lives locally under `sync:state`, and closed history never enters that namespace.
 
 ## Development
 

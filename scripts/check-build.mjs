@@ -14,5 +14,6 @@ const jsFiles = [
   ...assets.filter((file) => file.endsWith('.js')).map((file) => `dist/assets/${file}`),
 ];
 const jsBytes = jsFiles.reduce((sum, file) => sum + statSync(file).size, 0);
-if (jsBytes > 200_000) throw new Error(`JavaScript bundle too large: ${jsBytes} bytes`);
+// Raised from 200 KB with the settings/strategy cloud sync feature (baseline was 194 KB).
+if (jsBytes > 240_000) throw new Error(`JavaScript bundle too large: ${jsBytes} bytes`);
 console.log(`build ok (${jsBytes} bytes js)`);

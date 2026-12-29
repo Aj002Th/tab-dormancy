@@ -1,3 +1,4 @@
+import { isClock, isClockState } from '../core/sync/clock';
 import { DEFAULT_PROTECTED_PATTERNS, DEFAULT_SETTINGS, LIMITS, STORAGE_KEYS } from '../shared/constants';
 import { isLanguage, languageOf } from '../shared/language';
 import { isValidProtectedPattern, normalizeProtectedPatterns } from '../shared/protection';
@@ -8,6 +9,7 @@ import type {
   ClosedTabRecord,
   ClosedTabSummary,
   LastCleanup,
+  LocalSyncState,
   Meta,
   Settings,
   Strategy,
@@ -147,6 +149,19 @@ export class Repo {
 
   async setBrowserSessionId(id: string): Promise<void> {
     await this.session.set({ [STORAGE_KEYS.browserSessionId]: id });
+  }
+
+  async readSyncState(): Promise<{ state: LocalSyncState | null; corrupt: boolean }> {
+    const value = (await this.local.get(STORAGE_KEYS.syncState))[STORAGE_KEYS.syncState];
+    if (value === undefined) return { state: null, corrupt: false };
+    if (isLocalSyncState(value)) return { state: value, corrupt: false };
+    await this.backupCorrupt(STORAGE_KEYS.syncState, value);
+    await this.local.remove(STORAGE_KEYS.syncState);
+    return { state: null, corrupt: true };
+  }
+
+  async setSyncState(state: LocalSyncState): Promise<void> {
+    await this.local.set({ [STORAGE_KEYS.syncState]: state });
   }
 
   private async backupCorrupt(key: string, value: unknown): Promise<void> {
@@ -320,4 +335,53 @@ function isLastCleanup(value: unknown): value is LastCleanup {
 function isMeta(value: unknown): value is Meta {
   if (!value || typeof value !== 'object') return false;
   return typeof (value as Record<string, unknown>).schemaVersion === 'number';
+}
+
+const SYNC_ERROR_CODES = new Set([
+  'UNSUPPORTED_VERSION',
+  'INCOMPLETE',
+  'INVALID_DATA',
+  'LOCAL_CORRUPT',
+  'TOO_LARGE',
+  'ITEM_TOO_LARGE',
+  'RATE_LIMITED',
+  'FAILED',
+]);
+
+function isClockMap(value: unknown): value is Record<string, [number, number, string]> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  return Object.values(value).every(isClock);
+}
+
+function isLocalSyncState(value: unknown): value is LocalSyncState {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const state = value as Record<string, unknown>;
+  if (state.version !== 1 || typeof state.enabled !== 'boolean') return false;
+  if (typeof state.deviceId !== 'string' || state.deviceId.length === 0) return false;
+  if (!isClockState(state.hlc)) return false;
+  if (!isSettings(state.knownSettings)) return false;
+  const knownStrategies = state.knownStrategies as Record<string, unknown> | undefined;
+  if (
+    !knownStrategies ||
+    typeof knownStrategies !== 'object' ||
+    Array.isArray(knownStrategies) ||
+    !Object.values(knownStrategies).every((item) => typeof item === 'string')
+  ) {
+    return false;
+  }
+  const clocks = state.clocks as Record<string, unknown> | undefined;
+  if (!clocks || typeof clocks !== 'object' || !isClockMap(clocks.settings) || !isClockMap(clocks.strategies)) {
+    return false;
+  }
+  if (typeof state.pending !== 'boolean') return false;
+  if (state.lastSyncedAt !== null && (typeof state.lastSyncedAt !== 'number' || !Number.isFinite(state.lastSyncedAt))) {
+    return false;
+  }
+  if (state.lastError !== null && (typeof state.lastError !== 'string' || !SYNC_ERROR_CODES.has(state.lastError))) {
+    return false;
+  }
+  if (state.usedBytes !== null && (typeof state.usedBytes !== 'number' || !Number.isFinite(state.usedBytes))) {
+    return false;
+  }
+  return true;
 }

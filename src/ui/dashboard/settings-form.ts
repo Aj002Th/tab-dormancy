@@ -120,6 +120,30 @@ export function validateSettingsForm(form: SettingsForm): SettingsValidation {
   };
 }
 
+export function mergeBackgroundSettings(
+  form: SettingsForm,
+  previousSaved: Settings,
+  nextSaved: Settings,
+): SettingsForm {
+  const baseline = toSettingsForm(previousSaved);
+  const updated = toSettingsForm(nextSaved);
+  const merged = { ...form };
+  for (const key of Object.keys(updated) as Array<keyof SettingsForm>) {
+    if (form[key] === baseline[key]) {
+      (merged as unknown as Record<string, unknown>)[key] = updated[key];
+    }
+  }
+  return merged;
+}
+
+export function changedSettingsPatch(patch: SettingsPatch, saved: Settings): SettingsPatch {
+  const changed: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (JSON.stringify(value) !== JSON.stringify(saved[key as keyof Settings])) changed[key] = value;
+  }
+  return changed as SettingsPatch;
+}
+
 export function parseSettingsForm(form: SettingsForm): { patch: SettingsPatch } | { error: string } {
   const result = validateSettingsForm(form);
   if (!result.patch) {

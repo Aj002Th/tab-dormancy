@@ -22,6 +22,8 @@ export interface Browser {
   openOptionsPage(): Promise<void>;
   storageLocal: StorageArea;
   storageSession: StorageArea;
+  storageSync: StorageArea;
+  onSyncChanged(listener: (changes: Record<string, chrome.storage.StorageChange>) => void): Unsubscribe;
   onIdleStateChanged(listener: (state: chrome.idle.IdleState) => void): Unsubscribe;
   onAlarm(listener: (alarm: chrome.alarms.Alarm) => void): Unsubscribe;
   onInstalled(listener: () => void): Unsubscribe;

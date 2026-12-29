@@ -37,10 +37,12 @@ import type {
   SettingsPatch,
   StateSnapshot,
   Strategy,
+  SyncStatus,
   TabListItem,
   Trigger,
 } from '../shared/types';
 import { isNewTabUrl } from '../shared/url';
+import { ConfigSync } from './config-sync';
 
 export type ServiceDeps = {
   browser: Browser;
@@ -54,8 +56,59 @@ export class TabDormancyService {
   private bootstrapPromise: Promise<void> | null = null;
   private capabilities: Capabilities | null = null;
   private running = false;
+  private readonly configSync: ConfigSync;
 
-  constructor(protected readonly deps: ServiceDeps) {}
+  constructor(protected readonly deps: ServiceDeps) {
+    this.configSync = new ConfigSync({
+      browser: deps.browser,
+      repo: deps.repo,
+      now: deps.now,
+      id: deps.id,
+      readConfig: async () => {
+        const [settings, strategies] = await Promise.all([deps.repo.getSettings(), deps.repo.getStrategies()]);
+        return { settings, strategies };
+      },
+      writeConfig: (config) => this.deps.repo.setConfig(config.settings, config.strategies),
+      applyRuntime: (config) => this.applySyncedConfig(config.settings),
+    });
+  }
+
+  private async applySyncedConfig(settings: Settings): Promise<void> {
+    this.applyLocale(settings.language);
+    await this.deps.browser.setIdleDetectionInterval(settings.idleThresholdMinutes * 60);
+    if (!settings.lockCleanupEnabled) await this.deps.browser.clearAlarm(ALARM_LOCKED);
+    await this.pruneHistory();
+  }
+
+  async getSyncStatus(): Promise<SyncStatus> {
+    await this.bootstrap();
+    await this.configSync.waitForIdle();
+    return this.configSync.status();
+  }
+
+  async enableConfigSync(): Promise<SyncStatus> {
+    await this.bootstrap();
+    return this.configSync.enable();
+  }
+
+  async disableConfigSync(): Promise<SyncStatus> {
+    await this.bootstrap();
+    return this.configSync.disable();
+  }
+
+  async syncNow(): Promise<SyncStatus> {
+    await this.bootstrap();
+    return this.configSync.syncNow();
+  }
+
+  async resetConfigSync(): Promise<SyncStatus> {
+    await this.bootstrap();
+    return this.configSync.resetCloud();
+  }
+
+  scheduleConfigSync(delayMs?: number): void {
+    this.configSync.schedule(delayMs);
+  }
 
   private applyLocale(language: Language): void {
     if (language !== 'system') {
@@ -111,6 +164,7 @@ export class TabDormancyService {
     await this.deps.browser.setIdleDetectionInterval(settings.idleThresholdMinutes * 60);
     await this.convergePendingRun();
     await this.pruneHistory();
+    await this.configSync.start();
   }
 
   async getCapabilities(): Promise<Capabilities> {
@@ -696,78 +750,84 @@ export class TabDormancyService {
       );
     }
 
-    const strategies = await this.deps.repo.getStrategies();
-    const existing = strategies.find((strategy) => strategy.id === input.id);
-    if (existing?.builtin) throw new AppError('FORBIDDEN', t('errors.builtinImmutable'));
-
-    const now = this.deps.now();
     const expected = await signatureOf(input.expression);
-    const lastPreviewHash = previewSignature === expected ? expected : null;
-    const strategy: Strategy = existing
-      ? {
-          ...existing,
-          name: input.name.trim(),
-          expression: input.expression,
-          updatedAt: now,
-          lastPreviewHash,
-          lastPreviewAt: lastPreviewHash ? now : null,
-        }
-      : {
-          id: this.deps.id(),
-          name: input.name.trim(),
-          builtin: false,
-          expression: input.expression,
-          createdAt: now,
-          updatedAt: now,
-          lastPreviewHash,
-          lastPreviewAt: lastPreviewHash ? now : null,
-        };
+    return this.configSync.runLocalMutation(async () => {
+      const strategies = await this.deps.repo.getStrategies();
+      const existing = strategies.find((strategy) => strategy.id === input.id);
+      if (existing?.builtin) throw new AppError('FORBIDDEN', t('errors.builtinImmutable'));
 
-    const next = existing
-      ? strategies.map((item) => (item.id === existing.id ? strategy : item))
-      : [...strategies, strategy];
-    await this.deps.repo.setStrategies(next);
-    return strategy;
+      const now = this.deps.now();
+      const lastPreviewHash = previewSignature === expected ? expected : null;
+      const strategy: Strategy = existing
+        ? {
+            ...existing,
+            name: input.name.trim(),
+            expression: input.expression,
+            updatedAt: now,
+            lastPreviewHash,
+            lastPreviewAt: lastPreviewHash ? now : null,
+          }
+        : {
+            id: this.deps.id(),
+            name: input.name.trim(),
+            builtin: false,
+            expression: input.expression,
+            createdAt: now,
+            updatedAt: now,
+            lastPreviewHash,
+            lastPreviewAt: lastPreviewHash ? now : null,
+          };
+
+      const next = existing
+        ? strategies.map((item) => (item.id === existing.id ? strategy : item))
+        : [...strategies, strategy];
+      await this.deps.repo.setStrategies(next);
+      return strategy;
+    });
   }
 
   async activateStrategy(id: string): Promise<void> {
     await this.bootstrap();
-    const strategies = await this.deps.repo.getStrategies();
-    const strategy = requireStrategy(strategies, id);
-    const caps = await this.getCapabilities();
-    const validation = validateStrategy(strategy, caps);
-    if (!validation.valid) {
-      throw new AppError(
-        'INVALID_EXPRESSION',
-        validation.issues[0] ? validationMessage(validation.issues[0]) : t('errors.invalidRule'),
-      );
-    }
-    this.assertUsable(strategy, caps);
-    if (!strategy.builtin) {
-      const expected = await signatureOf(strategy.expression);
-      if (strategy.lastPreviewHash !== expected) {
-        throw new AppError('PREVIEW_REQUIRED', t('errors.PREVIEW_REQUIRED'));
+    await this.configSync.runLocalMutation(async () => {
+      const strategies = await this.deps.repo.getStrategies();
+      const strategy = requireStrategy(strategies, id);
+      const caps = await this.getCapabilities();
+      const validation = validateStrategy(strategy, caps);
+      if (!validation.valid) {
+        throw new AppError(
+          'INVALID_EXPRESSION',
+          validation.issues[0] ? validationMessage(validation.issues[0]) : t('errors.invalidRule'),
+        );
       }
-    }
-    const settings = await this.deps.repo.getSettings();
-    await this.deps.repo.setSettings({ ...settings, activeStrategyId: id });
+      this.assertUsable(strategy, caps);
+      if (!strategy.builtin) {
+        const expected = await signatureOf(strategy.expression);
+        if (strategy.lastPreviewHash !== expected) {
+          throw new AppError('PREVIEW_REQUIRED', t('errors.PREVIEW_REQUIRED'));
+        }
+      }
+      const settings = await this.deps.repo.getSettings();
+      await this.deps.repo.setSettings({ ...settings, activeStrategyId: id });
+    });
   }
 
   async deleteStrategy(id: string): Promise<void> {
     await this.bootstrap();
-    const strategies = await this.deps.repo.getStrategies();
-    const strategy = requireStrategy(strategies, id);
-    if (strategy.builtin) throw new AppError('FORBIDDEN', t('errors.builtinUndeletable'));
-    const settings = await this.deps.repo.getSettings();
-    if (settings.activeStrategyId === id) throw new AppError('FORBIDDEN', t('errors.activeUndeletable'));
-    if (strategies.length <= 1) throw new AppError('FORBIDDEN', t('errors.keepOneStrategy'));
-    await this.deps.repo.setStrategies(strategies.filter((item) => item.id !== id));
-    if (settings.quickStrategyIds.includes(id)) {
-      await this.deps.repo.setSettings({
-        ...settings,
-        quickStrategyIds: settings.quickStrategyIds.filter((quickId) => quickId !== id),
-      });
-    }
+    await this.configSync.runLocalMutation(async () => {
+      const strategies = await this.deps.repo.getStrategies();
+      const strategy = requireStrategy(strategies, id);
+      if (strategy.builtin) throw new AppError('FORBIDDEN', t('errors.builtinUndeletable'));
+      const settings = await this.deps.repo.getSettings();
+      if (settings.activeStrategyId === id) throw new AppError('FORBIDDEN', t('errors.activeUndeletable'));
+      if (strategies.length <= 1) throw new AppError('FORBIDDEN', t('errors.keepOneStrategy'));
+      await this.deps.repo.setStrategies(strategies.filter((item) => item.id !== id));
+      if (settings.quickStrategyIds.includes(id)) {
+        await this.deps.repo.setSettings({
+          ...settings,
+          quickStrategyIds: settings.quickStrategyIds.filter((quickId) => quickId !== id),
+        });
+      }
+    });
   }
 
   async setQuickStrategies(ids: string[]): Promise<string[]> {
@@ -775,21 +835,23 @@ export class TabDormancyService {
     if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || id.length === 0)) {
       throw new AppError('INVALID_SETTINGS', t('errors.INVALID_SETTINGS'));
     }
-    const settings = await this.deps.repo.getSettings();
-    const strategies = await this.deps.repo.getStrategies();
-    const known = new Set(strategies.map((strategy) => strategy.id));
-    // The active strategy keeps its slot: it is hidden from the dashboard pill
-    // and from the popup, so switching strategies away and back restores it.
-    const next = [...new Set(ids)].filter((id) => known.has(id));
-    // The limit governs additions only: removing items must stay possible even
-    // when the stored list is longer than a freshly lowered limit.
-    const adding = next.filter((id) => !settings.quickStrategyIds.includes(id));
-    const selectable = next.filter((id) => id !== settings.activeStrategyId);
-    if (adding.length > 0 && selectable.length > settings.quickCleanupLimit) {
-      throw new AppError('INVALID_SETTINGS', t('errors.quickLimit', { max: settings.quickCleanupLimit }));
-    }
-    await this.deps.repo.setSettings({ ...settings, quickStrategyIds: next });
-    return next;
+    return this.configSync.runLocalMutation(async () => {
+      const settings = await this.deps.repo.getSettings();
+      const strategies = await this.deps.repo.getStrategies();
+      const known = new Set(strategies.map((strategy) => strategy.id));
+      // The active strategy keeps its slot: it is hidden from the dashboard pill
+      // and from the popup, so switching strategies away and back restores it.
+      const next = [...new Set(ids)].filter((id) => known.has(id));
+      // The limit governs additions only: removing items must stay possible even
+      // when the stored list is longer than a freshly lowered limit.
+      const adding = next.filter((id) => !settings.quickStrategyIds.includes(id));
+      const selectable = next.filter((id) => id !== settings.activeStrategyId);
+      if (adding.length > 0 && selectable.length > settings.quickCleanupLimit) {
+        throw new AppError('INVALID_SETTINGS', t('errors.quickLimit', { max: settings.quickCleanupLimit }));
+      }
+      await this.deps.repo.setSettings({ ...settings, quickStrategyIds: next });
+      return next;
+    });
   }
 
   async exportConfig(): Promise<ConfigBundle> {
@@ -804,117 +866,121 @@ export class TabDormancyService {
     const parsed = parseConfigBundle(value);
     if (!parsed.ok) throw new AppError('INVALID_CONFIG', configErrorMessage(parsed.issue));
 
-    const existing = await this.deps.repo.getStrategies();
-    const builtins = existing.filter((strategy) => strategy.builtin);
-    const idMap = new Map<string, string>();
-    const imported: Strategy[] = [];
+    return this.configSync.runLocalMutation(async () => {
+      const existing = await this.deps.repo.getStrategies();
+      const builtins = existing.filter((strategy) => strategy.builtin);
+      const idMap = new Map<string, string>();
+      const imported: Strategy[] = [];
 
-    for (const source of parsed.bundle.strategies) {
-      const id = this.deps.id();
-      if (!idMap.has(source.id)) idMap.set(source.id, id);
-      const signature = await signatureOf(source.expression);
-      const previewed = source.lastPreviewHash === signature;
-      imported.push({
-        ...source,
-        id,
-        name: source.name.trim(),
-        createdAt: source.createdAt,
-        updatedAt: this.deps.now(),
-        lastPreviewHash: previewed ? signature : null,
-        lastPreviewAt: previewed ? (source.lastPreviewAt ?? this.deps.now()) : null,
-      });
-    }
+      for (const source of parsed.bundle.strategies) {
+        const id = this.deps.id();
+        if (!idMap.has(source.id)) idMap.set(source.id, id);
+        const signature = await signatureOf(source.expression);
+        const previewed = source.lastPreviewHash === signature;
+        imported.push({
+          ...source,
+          id,
+          name: source.name.trim(),
+          createdAt: source.createdAt,
+          updatedAt: this.deps.now(),
+          lastPreviewHash: previewed ? signature : null,
+          lastPreviewAt: previewed ? (source.lastPreviewAt ?? this.deps.now()) : null,
+        });
+      }
 
-    const strategies = [...builtins, ...imported];
-    const requested = parsed.bundle.settings.activeStrategyId;
-    const mapped = idMap.get(requested);
-    const activeStrategyId =
-      (mapped && strategies.some((strategy) => strategy.id === mapped) ? mapped : null) ??
-      (strategies.some((strategy) => strategy.id === requested) ? requested : null) ??
-      strategies.find((strategy) => strategy.id === 'preset:standard')?.id ??
-      strategies[0]?.id;
-    if (!activeStrategyId) throw new AppError('INTERNAL', t('errors.noUsableStrategy'));
+      const strategies = [...builtins, ...imported];
+      const requested = parsed.bundle.settings.activeStrategyId;
+      const mapped = idMap.get(requested);
+      const activeStrategyId =
+        (mapped && strategies.some((strategy) => strategy.id === mapped) ? mapped : null) ??
+        (strategies.some((strategy) => strategy.id === requested) ? requested : null) ??
+        strategies.find((strategy) => strategy.id === 'preset:standard')?.id ??
+        strategies[0]?.id;
+      if (!activeStrategyId) throw new AppError('INTERNAL', t('errors.noUsableStrategy'));
 
-    const nextSettings: Settings = {
-      ...parsed.bundle.settings,
-      activeStrategyId,
-      quickStrategyIds: [...new Set(parsed.bundle.settings.quickStrategyIds.map((id) => idMap.get(id) ?? id))]
-        .filter((id) => strategies.some((strategy) => strategy.id === id))
-        .slice(0, LIMITS.maxQuickStrategies),
-    };
-    await this.deps.repo.setConfig(nextSettings, strategies);
-    this.applyLocale(nextSettings.language);
-    await this.deps.browser.setIdleDetectionInterval(nextSettings.idleThresholdMinutes * 60);
-    if (!nextSettings.lockCleanupEnabled) await this.deps.browser.clearAlarm(ALARM_LOCKED);
-    await this.pruneHistory();
-    return { imported: imported.length, activeStrategyId };
+      const nextSettings: Settings = {
+        ...parsed.bundle.settings,
+        activeStrategyId,
+        quickStrategyIds: [...new Set(parsed.bundle.settings.quickStrategyIds.map((id) => idMap.get(id) ?? id))]
+          .filter((id) => strategies.some((strategy) => strategy.id === id))
+          .slice(0, LIMITS.maxQuickStrategies),
+      };
+      await this.deps.repo.setConfig(nextSettings, strategies);
+      this.applyLocale(nextSettings.language);
+      await this.deps.browser.setIdleDetectionInterval(nextSettings.idleThresholdMinutes * 60);
+      if (!nextSettings.lockCleanupEnabled) await this.deps.browser.clearAlarm(ALARM_LOCKED);
+      await this.pruneHistory();
+      return { imported: imported.length, activeStrategyId };
+    });
   }
 
   async updateSettings(patch: SettingsPatch): Promise<Settings> {
     await this.bootstrap();
-    const current = await this.deps.repo.getSettings();
-    // quickStrategyIds is written only through quick.set; a runtime patch that
-    // carries the field (the router does not validate shapes) must not pass it.
-    const next: Settings = { ...current, ...patch, quickStrategyIds: current.quickStrategyIds };
-    if (
-      !Number.isInteger(next.idleThresholdMinutes) ||
-      next.idleThresholdMinutes < 1 ||
-      next.idleThresholdMinutes > 1_440
-    ) {
-      throw new AppError('INVALID_SETTINGS', t('errors.invalidIdle'));
-    }
-    if (!Number.isInteger(next.lockDelayMinutes) || next.lockDelayMinutes < 0 || next.lockDelayMinutes > 1_440) {
-      throw new AppError('INVALID_SETTINGS', t('errors.invalidLockDelay'));
-    }
-    if (
-      !Number.isInteger(next.historyRetentionDays) ||
-      next.historyRetentionDays < 1 ||
-      next.historyRetentionDays > 365
-    ) {
-      throw new AppError('INVALID_SETTINGS', t('errors.invalidRetention'));
-    }
-    if (typeof next.lockCleanupEnabled !== 'boolean') {
-      throw new AppError('INVALID_SETTINGS', t('errors.invalidLockSettings'));
-    }
-    if (
-      !Array.isArray(next.protectedPatterns) ||
-      next.protectedPatterns.length > LIMITS.maxProtectedPatterns ||
-      next.protectedPatterns.some((pattern) => typeof pattern !== 'string' || !isValidProtectedPattern(pattern))
-    ) {
-      throw new AppError('INVALID_SETTINGS', t('errors.INVALID_SETTINGS'));
-    }
-    next.protectedPatterns = normalizeProtectedPatterns(next.protectedPatterns);
-    if (!isTheme(next.theme)) {
-      throw new AppError('INVALID_SETTINGS', t('errors.invalidTheme'));
-    }
-    if (!isLanguage(next.language)) {
-      throw new AppError('INVALID_SETTINGS', t('errors.invalidLanguage'));
-    }
-    if (
-      !Number.isInteger(next.historyMaxRecords) ||
-      next.historyMaxRecords < 1 ||
-      next.historyMaxRecords > LIMITS.maxHistory
-    ) {
-      throw new AppError('INVALID_SETTINGS', t('errors.invalidMaxRecords', { max: LIMITS.maxHistory }));
-    }
-    if (
-      !Number.isInteger(next.quickCleanupLimit) ||
-      next.quickCleanupLimit < 1 ||
-      next.quickCleanupLimit > LIMITS.maxQuickStrategies
-    ) {
-      throw new AppError('INVALID_SETTINGS', t('errors.invalidQuickLimit'));
-    }
-    await this.deps.repo.setSettings(next);
-    this.applyLocale(next.language);
-    await this.deps.browser.setIdleDetectionInterval(next.idleThresholdMinutes * 60);
-    if (!next.lockCleanupEnabled) await this.deps.browser.clearAlarm(ALARM_LOCKED);
-    if (
-      next.historyRetentionDays !== current.historyRetentionDays ||
-      next.historyMaxRecords !== current.historyMaxRecords
-    ) {
-      await this.pruneHistory();
-    }
-    return next;
+    return this.configSync.runLocalMutation(async () => {
+      const current = await this.deps.repo.getSettings();
+      // quickStrategyIds is written only through quick.set; a runtime patch that
+      // carries the field (the router does not validate shapes) must not pass it.
+      const next: Settings = { ...current, ...patch, quickStrategyIds: current.quickStrategyIds };
+      if (
+        !Number.isInteger(next.idleThresholdMinutes) ||
+        next.idleThresholdMinutes < 1 ||
+        next.idleThresholdMinutes > 1_440
+      ) {
+        throw new AppError('INVALID_SETTINGS', t('errors.invalidIdle'));
+      }
+      if (!Number.isInteger(next.lockDelayMinutes) || next.lockDelayMinutes < 0 || next.lockDelayMinutes > 1_440) {
+        throw new AppError('INVALID_SETTINGS', t('errors.invalidLockDelay'));
+      }
+      if (
+        !Number.isInteger(next.historyRetentionDays) ||
+        next.historyRetentionDays < 1 ||
+        next.historyRetentionDays > 365
+      ) {
+        throw new AppError('INVALID_SETTINGS', t('errors.invalidRetention'));
+      }
+      if (typeof next.lockCleanupEnabled !== 'boolean') {
+        throw new AppError('INVALID_SETTINGS', t('errors.invalidLockSettings'));
+      }
+      if (
+        !Array.isArray(next.protectedPatterns) ||
+        next.protectedPatterns.length > LIMITS.maxProtectedPatterns ||
+        next.protectedPatterns.some((pattern) => typeof pattern !== 'string' || !isValidProtectedPattern(pattern))
+      ) {
+        throw new AppError('INVALID_SETTINGS', t('errors.INVALID_SETTINGS'));
+      }
+      next.protectedPatterns = normalizeProtectedPatterns(next.protectedPatterns);
+      if (!isTheme(next.theme)) {
+        throw new AppError('INVALID_SETTINGS', t('errors.invalidTheme'));
+      }
+      if (!isLanguage(next.language)) {
+        throw new AppError('INVALID_SETTINGS', t('errors.invalidLanguage'));
+      }
+      if (
+        !Number.isInteger(next.historyMaxRecords) ||
+        next.historyMaxRecords < 1 ||
+        next.historyMaxRecords > LIMITS.maxHistory
+      ) {
+        throw new AppError('INVALID_SETTINGS', t('errors.invalidMaxRecords', { max: LIMITS.maxHistory }));
+      }
+      if (
+        !Number.isInteger(next.quickCleanupLimit) ||
+        next.quickCleanupLimit < 1 ||
+        next.quickCleanupLimit > LIMITS.maxQuickStrategies
+      ) {
+        throw new AppError('INVALID_SETTINGS', t('errors.invalidQuickLimit'));
+      }
+      await this.deps.repo.setSettings(next);
+      this.applyLocale(next.language);
+      await this.deps.browser.setIdleDetectionInterval(next.idleThresholdMinutes * 60);
+      if (!next.lockCleanupEnabled) await this.deps.browser.clearAlarm(ALARM_LOCKED);
+      if (
+        next.historyRetentionDays !== current.historyRetentionDays ||
+        next.historyMaxRecords !== current.historyMaxRecords
+      ) {
+        await this.pruneHistory();
+      }
+      return next;
+    });
   }
 
   async onLocked(): Promise<void> {

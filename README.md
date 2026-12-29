@@ -22,7 +22,8 @@ Available on the [Chrome Web Store](https://chromewebstore.google.com/detail/tab
 - **Quick cleanup** — keep up to 4 favorite strategies as popup buttons with a two-step confirmation.
 - **Safe by default** — protects pinned, audible, active, and grouped tabs, keeps at least one tab per window, and supports a custom protection list.
 - **Searchable history and restore** — search closed tabs, undo the last cleanup, or restore by original window and tab group.
-- **Local-first privacy** — no network requests, telemetry, analytics, content scripts, host permissions, or history API.
+- **Local-first privacy** — no network requests, telemetry, analytics, content scripts, host permissions, or history API. Configuration sync is on by default, can be turned off in Settings, and uses only your browser account's built-in sync.
+- **Browser account sync, on by default** — sync settings and custom strategies across devices signed into the same Chrome or Edge account. Closed history and cleanup records never leave the device.
 - **Backup and migration** — export and import settings and custom strategies as JSON.
 
 ## Install
@@ -36,7 +37,7 @@ Supports Chrome 121+ and the latest Chromium-based Edge. Firefox and Safari are 
 
 ## Privacy and permissions
 
-Settings, strategies, and closed-tab history stay in local extension storage. The extension does not request host permissions, inject content scripts, read the browser history API, or make network requests. It uses `tabs`, `storage`, `idle`, `alarms`, `tabGroups`, and `sessions`. See the [privacy policy](https://aj002th.github.io/tab-dormancy/privacy/) for details.
+Closed-tab history stays in local extension storage. Cloud sync is on by default: settings and custom strategies are copied to your browser account's built-in sync storage (`chrome.storage.sync`) and synchronized by Chrome or Edge. You can turn cloud sync off at any time in Settings; closed history, tabs, and cleanup records are never synced, and the extension makes no network requests of its own. The extension does not request host permissions, inject content scripts, or read the browser history API. It uses `tabs`, `storage`, `idle`, `alarms`, `tabGroups`, and `sessions`. See the [privacy policy](https://aj002th.github.io/tab-dormancy/privacy/) for details.
 
 ## Documentation
 
@@ -59,7 +60,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the architecture, test commands, and 
 
 - Chromium browsers only (Chrome 121+ / Edge); Firefox and Safari are not supported.
 - Closes tabs rather than discarding them; restore relies mainly on URLs and full page state is not guaranteed.
-- No cross-device sync, usage statistics, or analytics dashboard.
+- Cloud sync uses browser account sync and works only between devices signed into the same Chrome or Edge account; Chrome and Edge do not sync with each other. Synced configuration is subject to the browser's sync storage quota (about 100 KB total, 8 KB per item), and conflicts are resolved automatically in favor of the later edit.
 - Does not handle incognito windows.
 - Closed history is retained for 30 days and up to 5,000 entries by default; both can be adjusted in settings.
 

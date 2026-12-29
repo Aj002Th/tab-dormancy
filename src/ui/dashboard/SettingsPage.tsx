@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { parseConfigBundle } from '../../core/config';
-import { DEFAULT_SETTINGS, LIMITS } from '../../shared/constants';
+import { DEFAULT_SETTINGS, LIMITS, STORAGE_KEYS } from '../../shared/constants';
 import { t } from '../../shared/i18n';
-import type { ConfigBundle, ConfigImportResult, Language, Settings, StateSnapshot, Theme } from '../../shared/types';
+import type {
+  ConfigBundle,
+  ConfigImportResult,
+  Language,
+  Settings,
+  StateSnapshot,
+  SyncErrorCode,
+  SyncStatus,
+  Theme,
+} from '../../shared/types';
 import { messageOf, send } from '../api';
 import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
@@ -10,7 +19,9 @@ import { Select } from '../components/Select';
 import { applyLanguage, useLocale } from '../i18n';
 import { applyTheme } from '../theme';
 import {
+  changedSettingsPatch,
   isSettingsDirty,
+  mergeBackgroundSettings,
   type SettingsErrors,
   type SettingsForm,
   toSettingsForm,
@@ -39,6 +50,40 @@ function fieldId(field: keyof SettingsForm): string {
 
 function focusField(field: keyof SettingsForm): void {
   requestAnimationFrame(() => document.getElementById(fieldId(field))?.focus());
+}
+
+function syncErrorText(code: SyncErrorCode): string {
+  switch (code) {
+    case 'UNSUPPORTED_VERSION':
+      return t('settings.syncErrorUnsupported');
+    case 'INCOMPLETE':
+      return t('settings.syncErrorIncomplete');
+    case 'INVALID_DATA':
+      return t('settings.syncErrorInvalidData');
+    case 'LOCAL_CORRUPT':
+      return t('settings.syncErrorLocalCorrupt');
+    case 'TOO_LARGE':
+      return t('settings.syncErrorTooLarge');
+    case 'ITEM_TOO_LARGE':
+      return t('settings.syncErrorItemTooLarge');
+    case 'RATE_LIMITED':
+      return t('settings.syncErrorRateLimited');
+    case 'FAILED':
+      return t('settings.syncErrorFailed');
+  }
+}
+
+function syncStatusText(status: SyncStatus | null, busy: boolean): string {
+  if (busy) return t('settings.syncSyncing');
+  if (!status) return '';
+  if (status.state === 'error' && status.error) return syncErrorText(status.error);
+  if (status.state === 'syncing') return t('settings.syncSyncing');
+  if (!status.enabled) return t('settings.syncDisabled');
+  if (status.state === 'pending') return t('settings.syncPending');
+  if (status.lastSyncedAt !== null) {
+    return t('settings.syncSyncedAt', { time: new Date(status.lastSyncedAt).toLocaleString() });
+  }
+  return t('settings.syncSynced');
 }
 
 function StatusIcon({ tone }: { tone: Exclude<StatusTone, 'idle'> }) {
@@ -85,10 +130,38 @@ export function SettingsPage() {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [ioBusy, setIoBusy] = useState<'export' | 'import' | null>(null);
   const [pendingImport, setPendingImport] = useState<{ bundle: ConfigBundle; fileName: string } | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncTogglePending, setSyncTogglePending] = useState<boolean | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [pendingSyncReset, setPendingSyncReset] = useState(false);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  const aliveRef = useRef(true);
+  const silentRefreshRunning = useRef(false);
+  const silentRefreshQueued = useRef(false);
+  const liveState = useRef({
+    ready: false,
+    dirty: false,
+    saving: false,
+    syncBusy: false,
+    ioBusy: false,
+    pendingImport: false,
+    form: null as SettingsForm | null,
+    saved: null as Settings | null,
+  });
 
   const dirty = form !== null && saved !== null && isSettingsDirty(form, saved);
   const atDefaults = form !== null && !isSettingsDirty(form, DEFAULT_SETTINGS);
+  liveState.current = {
+    ready: state !== null && form !== null && saved !== null,
+    dirty,
+    saving,
+    syncBusy,
+    ioBusy: ioBusy !== null,
+    pendingImport: pendingImport !== null,
+    form,
+    saved,
+  };
 
   function showNotice(text: string, tone: 'saved' | 'info' = 'saved') {
     setNotice({ text, tone });
@@ -98,15 +171,21 @@ export function SettingsPage() {
     setLoading(true);
     setError(null);
     setNotice(null);
+    setSyncError(null);
     setFieldErrors({});
     setConfirmAction(null);
+    setPendingSyncReset(false);
     try {
-      const next = await send<StateSnapshot>({ type: 'state.get' });
+      const [next, nextSync] = await Promise.all([
+        send<StateSnapshot>({ type: 'state.get' }),
+        send<SyncStatus>({ type: 'sync.status' }),
+      ]);
       applyTheme(next.settings.theme);
       applyLanguage(next.settings.language);
       setState(next);
       setSaved(next.settings);
       setForm(toSettingsForm(next.settings));
+      setSyncStatus(nextSync);
     } catch (error) {
       setError(messageOf(error));
     } finally {
@@ -114,8 +193,67 @@ export function SettingsPage() {
     }
   }
 
+  async function refreshFromStorage(): Promise<void> {
+    if (silentRefreshRunning.current) {
+      silentRefreshQueued.current = true;
+      return;
+    }
+    silentRefreshRunning.current = true;
+    try {
+      const [next, nextSync] = await Promise.all([
+        send<StateSnapshot>({ type: 'state.get' }),
+        send<SyncStatus>({ type: 'sync.status' }),
+      ]);
+      if (!aliveRef.current) return;
+      setSyncStatus(nextSync);
+      const guard = liveState.current;
+      if (!guard.ready || guard.saving || guard.syncBusy || guard.ioBusy || guard.pendingImport) return;
+      setState(next);
+      if (!guard.dirty) {
+        applyTheme(next.settings.theme);
+        applyLanguage(next.settings.language);
+        setSaved(next.settings);
+        setForm(toSettingsForm(next.settings));
+      } else if (guard.form && guard.saved) {
+        setSaved(next.settings);
+        setForm(mergeBackgroundSettings(guard.form, guard.saved, next.settings));
+      }
+    } catch {
+      // Keep the previous values when the background is unavailable.
+    } finally {
+      silentRefreshRunning.current = false;
+      if (silentRefreshQueued.current && aliveRef.current) {
+        silentRefreshQueued.current = false;
+        void refreshFromStorage();
+      } else {
+        silentRefreshQueued.current = false;
+      }
+    }
+  }
+
   useEffect(() => {
+    aliveRef.current = true;
     void load();
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const onChanged = (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => {
+      if (areaName !== 'sync' && areaName !== 'local') return;
+      if (
+        areaName === 'local' &&
+        !changes[STORAGE_KEYS.settings] &&
+        !changes[STORAGE_KEYS.strategies] &&
+        !changes[STORAGE_KEYS.syncState]
+      ) {
+        return;
+      }
+      void refreshFromStorage();
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
   }, []);
 
   useEffect(() => {
@@ -165,7 +303,7 @@ export function SettingsPage() {
   }
 
   async function save() {
-    if (!form || saving) return;
+    if (!form || saving || syncBusy) return;
     const result = validateSettingsForm(form);
     if (!result.patch) {
       const first = Object.keys(result.errors)[0] as keyof SettingsForm | undefined;
@@ -183,7 +321,7 @@ export function SettingsPage() {
     try {
       const next = await send<Settings>({
         type: 'settings.update',
-        patch: result.patch,
+        patch: saved ? changedSettingsPatch(result.patch, saved) : result.patch,
       });
       applyTheme(next.theme);
       applyLanguage(next.language);
@@ -203,7 +341,7 @@ export function SettingsPage() {
   }
 
   function applyRestoreDefaults() {
-    if (!form || !saved) return;
+    if (!form || !saved || saving || syncBusy) return;
     const next = toSettingsForm(DEFAULT_SETTINGS);
     setForm(next);
     setFieldErrors({});
@@ -213,7 +351,7 @@ export function SettingsPage() {
   }
 
   function discardChanges() {
-    if (!saved || saving) return;
+    if (!saved || saving || syncBusy) return;
     setForm(toSettingsForm(saved));
     setFieldErrors({});
     setConfirmAction(null);
@@ -303,6 +441,56 @@ export function SettingsPage() {
     }
   }
 
+  async function toggleSync(enabled: boolean) {
+    if (syncBusy || dirty) return;
+    setSyncTogglePending(enabled);
+    setSyncBusy(true);
+    setSyncError(null);
+    setPendingSyncReset(false);
+    try {
+      const next = await send<SyncStatus>({ type: enabled ? 'sync.enable' : 'sync.disable' });
+      setSyncStatus(next);
+      if (enabled) await load();
+    } catch (error) {
+      setSyncError(messageOf(error));
+    } finally {
+      setSyncTogglePending(null);
+      setSyncBusy(false);
+    }
+  }
+
+  async function retrySync() {
+    if (syncBusy || dirty) return;
+    setSyncBusy(true);
+    setSyncError(null);
+    setPendingSyncReset(false);
+    try {
+      const next = await send<SyncStatus>({ type: 'sync.retry' });
+      setSyncStatus(next);
+      await load();
+    } catch (error) {
+      setSyncError(messageOf(error));
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function confirmResetSync() {
+    if (syncBusy || dirty) return;
+    setSyncBusy(true);
+    setSyncError(null);
+    setPendingSyncReset(false);
+    try {
+      const next = await send<SyncStatus>({ type: 'sync.reset' });
+      setSyncStatus(next);
+      await load();
+    } catch (error) {
+      setSyncError(messageOf(error));
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
   if (!state || !form || !saved) {
     return (
       <section class="page settings-page">
@@ -337,6 +525,11 @@ export function SettingsPage() {
         : dirty
           ? t('common.unsaved')
           : null;
+  const syncText = syncStatusText(syncStatus, syncBusy);
+  const showSyncRetry =
+    syncStatus?.state === 'error' && syncStatus.error !== 'LOCAL_CORRUPT' && syncStatus.error !== 'UNSUPPORTED_VERSION';
+  const showSyncReset =
+    syncStatus?.state === 'error' && (syncStatus.error === 'INVALID_DATA' || syncStatus.error === 'INCOMPLETE');
 
   return (
     <section class="page settings-page">
@@ -347,7 +540,7 @@ export function SettingsPage() {
         </div>
       </header>
 
-      <div class="settings-sections">
+      <fieldset class="settings-sections" disabled={saving || syncBusy}>
         <section class="settings-section">
           <div class="settings-section-head">
             <h3>{t('settings.appearance')}</h3>
@@ -718,7 +911,78 @@ export function SettingsPage() {
             )}
           </div>
         </section>
-      </div>
+
+        <section class="settings-section">
+          <div class="settings-section-head">
+            <h3>{t('settings.sync')}</h3>
+            <p class="muted small">{t('settings.syncHelp')}</p>
+          </div>
+          <div class="settings-section-body">
+            <label class="settings-toggle">
+              <input
+                id="settings-sync-enabled"
+                type="checkbox"
+                checked={syncTogglePending ?? syncStatus?.enabled ?? false}
+                disabled={loading || saving || syncBusy || dirty || ioBusy !== null || !syncStatus}
+                data-testid="settings-sync-enabled"
+                onChange={(event) => void toggleSync((event.currentTarget as HTMLInputElement).checked)}
+              />
+              <span class="settings-toggle-text">
+                <strong>{t('settings.syncEnable')}</strong>
+                <span class="muted small">{t('settings.syncEnableHelp')}</span>
+              </span>
+            </label>
+            {dirty && <p class="settings-help">{t('settings.syncSaveFirst')}</p>}
+            <p class="settings-help" aria-live="polite" data-testid="settings-sync-status">
+              {syncText}
+            </p>
+            {syncError && (
+              <p class="field-error" role="alert">
+                {syncError}
+              </p>
+            )}
+            <div class="row">
+              {showSyncRetry && (
+                <Button onClick={() => void retrySync()} disabled={syncBusy || dirty} data-testid="settings-sync-retry">
+                  {t('settings.syncRetry')}
+                </Button>
+              )}
+              {showSyncReset && (
+                <Button
+                  variant="danger"
+                  onClick={() => setPendingSyncReset(true)}
+                  disabled={syncBusy || pendingSyncReset || dirty}
+                  data-testid="settings-sync-reset"
+                >
+                  {t('settings.syncReset')}
+                </Button>
+              )}
+            </div>
+            {pendingSyncReset && (
+              <div class="settings-confirm" role="alert">
+                <p>{t('settings.syncResetConfirm')}</p>
+                <div class="row">
+                  <Button
+                    variant="danger"
+                    onClick={() => void confirmResetSync()}
+                    disabled={syncBusy || dirty}
+                    data-testid="settings-sync-reset-confirm"
+                  >
+                    {t('settings.syncResetConfirmAction')}
+                  </Button>
+                  <Button
+                    onClick={() => setPendingSyncReset(false)}
+                    disabled={syncBusy}
+                    data-testid="settings-sync-reset-cancel"
+                  >
+                    {t('common.cancel')}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      </fieldset>
 
       {confirmAction && (
         <div
@@ -757,14 +1021,14 @@ export function SettingsPage() {
         <div class="row">
           <Button
             onClick={requestRestoreDefaults}
-            disabled={saving || atDefaults || confirmAction !== null}
+            disabled={saving || syncBusy || atDefaults || confirmAction !== null}
             data-testid="settings-restore-defaults"
           >
             {t('common.restoreDefaults')}
           </Button>
           <Button
             onClick={discardChanges}
-            disabled={!dirty || saving || confirmAction !== null}
+            disabled={!dirty || saving || syncBusy || confirmAction !== null}
             data-testid="settings-discard"
           >
             {t('common.discard')}
@@ -772,7 +1036,7 @@ export function SettingsPage() {
           <Button
             variant="primary"
             onClick={() => void save()}
-            disabled={!dirty || saving || confirmAction !== null}
+            disabled={!dirty || saving || syncBusy || confirmAction !== null}
             data-testid="settings-save"
           >
             {saving ? t('common.saving') : t('settings.save')}

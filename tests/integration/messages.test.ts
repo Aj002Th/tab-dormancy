@@ -112,6 +112,43 @@ describe('message router', () => {
     expect(runCleanup).toHaveBeenCalledWith('manual', 'preset:gentle');
   });
 
+  it('routes sync status, enable, disable, retry and reset', async () => {
+    const status = {
+      enabled: true,
+      state: 'synced' as const,
+      lastSyncedAt: 1,
+      error: null,
+      usedBytes: 100,
+      quotaBytes: 102_400,
+    };
+    const getSyncStatus = vi.fn().mockResolvedValue(status);
+    const enableConfigSync = vi.fn().mockResolvedValue(status);
+    const disableConfigSync = vi.fn().mockResolvedValue({ ...status, enabled: false, state: 'disabled' });
+    const syncNow = vi.fn().mockResolvedValue(status);
+    const resetConfigSync = vi.fn().mockResolvedValue(status);
+    const service = stub({
+      getSyncStatus,
+      enableConfigSync,
+      disableConfigSync,
+      syncNow,
+      resetConfigSync,
+    } as Partial<TabDormancyService>);
+
+    await expect(handleRequest({ type: 'sync.status' }, service)).resolves.toEqual({ ok: true, data: status });
+    await expect(handleRequest({ type: 'sync.enable' }, service)).resolves.toEqual({ ok: true, data: status });
+    await expect(handleRequest({ type: 'sync.disable' }, service)).resolves.toEqual({
+      ok: true,
+      data: { ...status, enabled: false, state: 'disabled' },
+    });
+    await expect(handleRequest({ type: 'sync.retry' }, service)).resolves.toEqual({ ok: true, data: status });
+    await expect(handleRequest({ type: 'sync.reset' }, service)).resolves.toEqual({ ok: true, data: status });
+    expect(getSyncStatus).toHaveBeenCalledOnce();
+    expect(enableConfigSync).toHaveBeenCalledOnce();
+    expect(disableConfigSync).toHaveBeenCalledOnce();
+    expect(syncNow).toHaveBeenCalledOnce();
+    expect(resetConfigSync).toHaveBeenCalledOnce();
+  });
+
   it('returns true for async sendResponse handling', async () => {
     const sendResponse = vi.fn();
     const handler = createMessageHandler(stub());

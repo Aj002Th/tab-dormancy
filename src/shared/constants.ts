@@ -5,6 +5,7 @@ import type { Settings } from './types';
 export const SCHEMA_VERSION = 1;
 
 export const ALARM_LOCKED = 'tab-dormancy:locked';
+export const ALARM_SYNC = 'tab-dormancy:sync';
 
 export const TAB_GROUP_ID_NONE = -1;
 
@@ -17,6 +18,7 @@ export const STORAGE_KEYS = {
   cleanupRun: 'cleanup:run',
   lastCleanup: 'lastCleanup',
   browserSessionId: 'browserSessionId',
+  syncState: 'sync:state',
   historyItemPrefix: 'history:item:',
   chaosPrefix: 'corrupt:',
 } as const;

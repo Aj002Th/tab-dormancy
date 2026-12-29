@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Repo } from '../../src/platform/storage';
 import { DEFAULT_PROTECTED_PATTERNS, DEFAULT_SETTINGS, STORAGE_KEYS } from '../../src/shared/constants';
-import type { ClosedTabRecord, ClosedTabSummary, Strategy } from '../../src/shared/types';
+import type { ClosedTabRecord, ClosedTabSummary, LocalSyncState, Strategy } from '../../src/shared/types';
 import { MemoryStorage } from '../helpers/memory-storage';
 
 const now = 1_000_000;
@@ -99,6 +99,35 @@ describe('Repo', () => {
     const settings = await store.getSettings();
     expect(settings.protectedPatterns).toEqual([...DEFAULT_PROTECTED_PATTERNS]);
     expect(settings.theme).toBe('dark');
+  });
+
+  it('reads, writes and quarantines local sync state', async () => {
+    const { local, repo: store } = repo();
+    expect(await store.readSyncState()).toEqual({ state: null, corrupt: false });
+
+    const state: LocalSyncState = {
+      version: 1,
+      enabled: true,
+      deviceId: 'device-a',
+      hlc: { millis: 10, counter: 2 },
+      knownSettings: { ...DEFAULT_SETTINGS, protectedPatterns: [...DEFAULT_PROTECTED_PATTERNS] },
+      knownStrategies: {},
+      clocks: { settings: {}, strategies: {} },
+      pending: true,
+      lastSyncedAt: null,
+      lastError: null,
+      usedBytes: null,
+    };
+    await store.setSyncState(state);
+    expect(await store.readSyncState()).toEqual({ state, corrupt: false });
+
+    await local.set({ [STORAGE_KEYS.syncState]: { version: 1, enabled: 'yes' } });
+    expect(await store.readSyncState()).toEqual({ state: null, corrupt: true });
+    const backups = Object.keys(local.data).filter((key) => key.startsWith(STORAGE_KEYS.chaosPrefix));
+    expect(backups).toHaveLength(1);
+    expect(local.data[backups[0] ?? '']).toEqual({ version: 1, enabled: 'yes' });
+    expect(local.data[STORAGE_KEYS.syncState]).toBeUndefined();
+    expect(await store.readSyncState()).toEqual({ state: null, corrupt: false });
   });
 
   it('normalizes unsupported themes to system', async () => {
