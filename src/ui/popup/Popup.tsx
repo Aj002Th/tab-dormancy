@@ -10,6 +10,7 @@ import { Spinner } from '../components/Spinner';
 import { strategyDisplayName } from '../dashboard/strategy-name';
 import { strategyCardSummary } from '../dashboard/strategy-summary';
 import { useLocale } from '../i18n';
+import { useUnpackedBuild } from '../use-unpacked';
 import { QuickCleanup } from './QuickCleanup';
 import type { QuickButton } from './quick-buttons';
 import { popupSample } from './sample';
@@ -17,6 +18,7 @@ import { initialPopupState, popupReducer } from './state';
 
 export function Popup() {
   const locale = useLocale();
+  const unpacked = useUnpackedBuild();
   const [state, dispatch] = useReducer(popupReducer, undefined, initialPopupState);
   const request = useRef(0);
 
@@ -139,6 +141,11 @@ export function Popup() {
             <span class="popup-version" data-testid="popup-version">
               v{chrome.runtime.getManifest().version}
             </span>
+            {unpacked && (
+              <span class="dev-chip" data-testid="popup-dev-chip">
+                DEV
+              </span>
+            )}
           </h1>
           {!snapshot && <p class="muted popup-subtitle">{t('popup.readingStrategy')}</p>}
         </div>

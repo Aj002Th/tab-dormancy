@@ -1949,6 +1949,12 @@
   color: var(--muted);
 }
 
+.sidebar-version-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .sidebar-repo {
   display: inline-flex;
   align-items: center;

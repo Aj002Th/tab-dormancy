@@ -1104,7 +1104,19 @@ test('popup shows the installed version', async ({ context, extensionId }) => {
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   await expect(popup.getByTestId('popup-version')).toHaveText(`v${manifest.version}`);
-  await expect(popup.getByRole('heading', { level: 1 })).toHaveAccessibleName(`Tab Dormancy v${manifest.version}`);
+  await expect(popup.getByTestId('popup-dev-chip')).toHaveText('DEV');
+  await expect(popup.getByRole('heading', { level: 1 })).toHaveAccessibleName(`Tab Dormancy v${manifest.version} DEV`);
+});
+
+test('unpacked build shows DEV markers in popup and dashboard', async ({ context, extensionId }) => {
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(popup.getByTestId('popup-dev-chip')).toHaveText('DEV');
+
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html`);
+  await expect(dashboard.getByTestId('sidebar-dev-chip')).toHaveText('DEV');
+  await expect(dashboard).toHaveTitle('[DEV] Tab Dormancy · 控制台');
 });
 
 test('unpacked install sets DEV badge and unpacked tooltip', async ({ context }) => {
@@ -1121,6 +1133,7 @@ test('dashboard sidebar shows the version and repository link', async ({ context
   const page = await context.newPage();
   await page.goto(`chrome-extension://${extensionId}/dashboard.html`);
   await expect(page.getByTestId('sidebar-version')).toHaveText(`v${manifest.version}`);
+  await expect(page.getByTestId('sidebar-dev-chip')).toHaveText('DEV');
   const link = page.getByTestId('sidebar-repo-link');
   await expect(link).toHaveAttribute('href', 'https://github.com/Aj002Th/tab-dormancy');
   await expect(link).toHaveAttribute('target', '_blank');
