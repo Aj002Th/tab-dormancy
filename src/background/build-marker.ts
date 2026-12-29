@@ -21,3 +21,14 @@ export async function applyUnpackedMarker(
     action.setTitle({ title: `Tab Dormancy (unpacked) v${version}` }),
   ]);
 }
+
+export function applyUnpackedMarkerSafely(
+  action: MarkerAction,
+  version: string,
+  readInfo: () => Promise<InstallInfo> = getInstallInfo,
+  onError: (error: unknown) => void = (error) => console.error('[tab-dormancy]', error),
+): Promise<void> {
+  return applyUnpackedMarker(action, version, readInfo).catch((error: unknown) => {
+    onError(error);
+  });
+}

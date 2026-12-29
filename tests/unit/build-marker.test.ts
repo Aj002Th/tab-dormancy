@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyUnpackedMarker } from '../../src/background/build-marker';
+import { applyUnpackedMarker, applyUnpackedMarkerSafely } from '../../src/background/build-marker';
 import type { InstallInfo } from '../../src/platform/install-info';
 
 function fakeAction() {
@@ -51,5 +51,32 @@ describe('applyUnpackedMarker', () => {
     expect(action.setTitle).toHaveBeenLastCalledWith({
       title: 'Tab Dormancy (unpacked) v0.2.10',
     });
+  });
+
+  it('swallows detection errors and reports them', async () => {
+    const action = fakeAction();
+    const onError = vi.fn();
+    const error = new Error('detection failed');
+    await expect(
+      applyUnpackedMarkerSafely(
+        action,
+        '0.2.10',
+        async () => {
+          throw error;
+        },
+        onError,
+      ),
+    ).resolves.toBeUndefined();
+    expect(onError).toHaveBeenCalledWith(error);
+    expect(action.setBadgeText).not.toHaveBeenCalled();
+  });
+
+  it('swallows action errors and reports them', async () => {
+    const action = fakeAction();
+    const error = new Error('action failed');
+    action.setBadgeText.mockRejectedValueOnce(error);
+    const onError = vi.fn();
+    await expect(applyUnpackedMarkerSafely(action, '0.2.10', async () => unpacked, onError)).resolves.toBeUndefined();
+    expect(onError).toHaveBeenCalledWith(error);
   });
 });
