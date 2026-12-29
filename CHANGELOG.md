@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.10](https://github.com/Aj002Th/tab-dormancy/compare/v0.2.9...v0.2.10) (2026-12-29)
+
+
+### Bug Fixes
+
+* **ui:** keep select menus open during background updates ([#23](https://github.com/Aj002Th/tab-dormancy/issues/23)) ([077a1ef](https://github.com/Aj002Th/tab-dormancy/commit/077a1ef3736ee43f347a2130fc73b625b1c6048e))
+
 ## [0.2.9](https://github.com/Aj002Th/tab-dormancy/compare/v0.2.8...v0.2.9) (2026-12-29)
 
 
