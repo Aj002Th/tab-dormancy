@@ -1128,7 +1128,10 @@ test('unpacked build shows DEV markers in popup and dashboard', async ({ context
 
 test('unpacked install sets DEV badge and unpacked tooltip', async ({ context }) => {
   const manifest = JSON.parse(await readFile('dist/manifest.json', 'utf8')) as { version: string };
-  const worker = defined(context.serviceWorkers()[0], 'service worker');
+  const worker = defined(
+    context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker')),
+    'service worker',
+  );
   await expect.poll(() => worker.evaluate(() => chrome.action.getBadgeText({}))).toBe('DEV');
   await expect
     .poll(() => worker.evaluate(() => chrome.action.getTitle({})))
