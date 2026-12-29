@@ -249,10 +249,11 @@
         </li>
         <li>
           <strong>Extension data:</strong> your settings and the cleanup
-          strategies you create. If you enable cloud sync, these settings and
-          custom strategies are also stored in your browser account's built-in
-          sync storage (<code>chrome.storage.sync</code>). Closed-tab history
-          is never included in sync storage.
+          strategies you create. Cloud sync is enabled by default, so unless
+          you turn it off in Settings, these settings and custom strategies
+          are also stored in your browser account's built-in sync storage
+          (<code>chrome.storage.sync</code>). Closed-tab history is never
+          included in sync storage.
         </li>
         <li>
           <strong>Session identifier:</strong> a randomly generated identifier
@@ -292,33 +293,34 @@
         </li>
         <li>Remember your settings and strategies.</li>
         <li>
-          If you enable cloud sync, synchronize your settings and custom
-          strategies across devices signed into the same browser account.
+          While cloud sync is on (the default), synchronize your settings and
+          custom strategies across devices signed into the same browser
+          account.
         </li>
       </ul>
 
       <h2>3. Storage and sharing</h2>
       <p>
-        Closed-tab history, current tab state, cleanup records, and — unless
-        you enable cloud sync — your settings and strategies are stored locally
-        on your device using the browser's extension storage APIs
+        Closed-tab history, current tab state, and cleanup records are stored
+        locally on your device using the browser's extension storage APIs
         (<code>chrome.storage.local</code> and
         <code>chrome.storage.session</code>). The extension makes no network
         requests and does not include analytics, telemetry, advertising, or
         crash reporting. It does not transmit data to the developer.
       </p>
       <p>
-        Cloud sync is off by default. When you enable it in Settings, your
-        settings and custom strategies (but never closed-tab history, open tab
-        data, or cleanup records) are written to
-        <code>chrome.storage.sync</code>. Your browser vendor (for example
-        Google for Chrome or Microsoft for Edge) then synchronizes that data
-        through your browser account, subject to its own sync settings, terms,
-        and privacy policy. The extension developer operates no sync server
-        and cannot read this data. Disabling cloud sync stops syncing on that
-        device but does not erase data already stored in browser account sync;
-        you can manage or clear browser sync data through your browser
-        account's sync controls. We do not sell, rent, or transfer user data.
+        Cloud sync is enabled by default and can be turned off at any time in
+        Settings. While it is on, your settings and custom strategies (but
+        never closed-tab history, open tab data, or cleanup records) are
+        written to <code>chrome.storage.sync</code>. Your browser vendor (for
+        example Google for Chrome or Microsoft for Edge) then synchronizes
+        that data through your browser account, subject to its own sync
+        settings, terms, and privacy policy. The extension developer operates
+        no sync server and cannot read this data. Disabling cloud sync stops
+        syncing on that device but does not erase data already stored in
+        browser account sync; you can manage or clear browser sync data
+        through your browser account's sync controls. We do not sell, rent,
+        or transfer user data.
       </p>
 
       <h2>4. Chrome Web Store Limited Use</h2>
@@ -356,8 +358,8 @@
         </li>
         <li>
           Settings and strategies remain until you change or delete them, or
-          uninstall the extension. If cloud sync is enabled, synced settings
-          and strategies remain in browser account sync until overwritten or
+          uninstall the extension. While cloud sync is on, synced settings and
+          strategies remain in browser account sync until overwritten or
           removed through your browser's sync controls.
         </li>
       </ul>
@@ -383,8 +385,8 @@
               <td><code>storage</code></td>
               <td>
                 Save settings, strategies, and local closed-tab history on your
-                device; when you enable cloud sync, store settings and custom
-                strategies in your browser account's sync storage.
+                device; while cloud sync is on (default), store settings and
+                custom strategies in your browser account's sync storage.
               </td>
             </tr>
             <tr>
@@ -471,7 +473,7 @@
             <strong>空闲和锁屏状态：</strong>浏览器报告的设备处于活跃、空闲还是锁屏状态。
           </li>
           <li>
-            <strong>扩展数据：</strong>你的设置和你创建的清理策略。如果开启云同步，这些设置和自定义策略也会保存在浏览器账号自带的同步存储（<code>chrome.storage.sync</code>）中；关闭历史永远不会进入同步存储。
+            <strong>扩展数据：</strong>你的设置和你创建的清理策略。云同步默认开启，因此除非你在设置中关闭，这些设置和自定义策略也会保存在浏览器账号自带的同步存储（<code>chrome.storage.sync</code>）中；关闭历史永远不会进入同步存储。
           </li>
           <li>
             <strong>会话标识：</strong>一个随机生成的标识，保存在会话存储中，浏览器会话结束后清除，用于正确分组恢复的标签页。
@@ -493,16 +495,16 @@
           <li>关闭当前启用策略选中的标签页，并记录到本地历史。</li>
           <li>按你的请求展示、搜索、筛选、恢复或删除历史记录。</li>
           <li>记住你的设置和策略。</li>
-          <li>在你开启云同步后，在同一浏览器账号的设备间同步设置和自定义策略。</li>
+          <li>在云同步开启时（默认），在同一浏览器账号的设备间同步设置和自定义策略。</li>
         </ul>
 
         <h2>3. 存储与共享</h2>
         <p>
-          关闭历史、当前标签页状态、清理记录，以及未开启云同步时的设置和策略，都通过浏览器的扩展存储 API（<code>chrome.storage.local</code>
+          关闭历史、当前标签页状态和清理记录，都通过浏览器的扩展存储 API（<code>chrome.storage.local</code>
           和 <code>chrome.storage.session</code>）保存在你的设备本地。扩展自身不发起网络请求，不包含分析、遥测、广告或崩溃上报，也不会把数据发送给开发者。
         </p>
         <p>
-          云同步默认关闭。只有你在设置中开启后，设置和自定义策略（不包括关闭历史、当前标签页数据或清理记录）才会写入
+          云同步默认开启，可随时在设置中关闭。开启期间，设置和自定义策略（不包括关闭历史、当前标签页数据或清理记录）会写入
           <code>chrome.storage.sync</code>。随后由你的浏览器厂商（例如 Chrome 对应 Google、Edge 对应 Microsoft）通过你的浏览器账号进行同步，并受该厂商的同步设置、条款和隐私政策约束。扩展开发者不运营同步服务器，也无法读取这些数据。关闭云同步只会停止该设备的同步，不会删除浏览器账号同步中已有的数据；你可以通过浏览器账号的同步管理功能清除同步数据。我们不会出售、出租或转让用户数据。
         </p>
 
@@ -519,7 +521,7 @@
           <li>你可以随时在历史页面删除单条记录或清空全部历史。</li>
           <li>卸载扩展会移除其本地存储，具体行为受浏览器自身存储清理机制影响。</li>
           <li>
-            设置和策略会一直保留，直到你修改、删除它们或卸载扩展。开启云同步时，同步的设置和策略会保留在浏览器账号同步中，直到被覆盖或通过浏览器同步管理功能清除。
+            设置和策略会一直保留，直到你修改、删除它们或卸载扩展。云同步开启期间，同步的设置和策略会保留在浏览器账号同步中，直到被覆盖或通过浏览器同步管理功能清除。
           </li>
         </ul>
 
@@ -541,7 +543,7 @@
               </tr>
               <tr>
                 <td><code>storage</code></td>
-                <td>在本地保存设置、策略和关闭历史；开启云同步时，在浏览器账号同步存储中保存设置和自定义策略。</td>
+                <td>在本地保存设置、策略和关闭历史；云同步开启时（默认），在浏览器账号同步存储中保存设置和自定义策略。</td>
               </tr>
               <tr>
                 <td><code>idle</code></td>

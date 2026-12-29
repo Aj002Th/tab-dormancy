@@ -144,7 +144,7 @@ export class ConfigSync {
     if (this.syncing) state = 'syncing';
     else if (meta?.lastError) state = 'error';
     else if (!enabled) state = 'disabled';
-    else if (meta?.pending) state = 'pending';
+    else if (meta?.pending || meta?.lastSyncedAt === null) state = 'pending';
     else state = 'synced';
     return {
       enabled,
@@ -166,9 +166,13 @@ export class ConfigSync {
   start(): Promise<void> {
     return this.enqueue(async () => {
       await this.ensureLoaded();
-      if (!this.meta) return;
+      let created = false;
+      if (!this.meta) {
+        this.meta = await this.createState(cloneSettings(DEFAULT_SETTINGS), {}, true, null, INITIAL_CLOCK_STATE);
+        created = true;
+      }
       const changed = await this.observeLocalLocked();
-      if (changed) await this.saveMeta();
+      if (changed || created) await this.saveMeta();
       if (this.meta.enabled) this.scheduleInternal(0);
     });
   }

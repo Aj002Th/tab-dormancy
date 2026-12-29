@@ -253,7 +253,7 @@ export const zh = {
   'summary.boolean.onlyTabInWindow': '窗口唯一',
   // --- settings ---
   'settings.title': '设置',
-  'settings.subtitle': '使用浏览器原生能力；可选云同步只通过浏览器账号进行，不采集使用数据。',
+  'settings.subtitle': '使用浏览器原生能力；云同步默认开启、可随时关闭，只通过浏览器账号进行，不采集使用数据。',
   'settings.loading': '正在加载设置…',
   'settings.save': '保存设置',
   'settings.appearance': '外观',
@@ -312,7 +312,8 @@ export const zh = {
   'settings.importInvalid': '该文件不是有效的 Tab Dormancy 配置文件。',
   'settings.imported': '已导入 {count} 个策略',
   'settings.sync': '云同步',
-  'settings.syncHelp': '通过浏览器自带的账号同步在设备间同步设置和自定义策略，不使用扩展自己的服务器。',
+  'settings.syncHelp':
+    '默认开启，可随时关闭。通过浏览器自带的账号同步在设备间同步设置和自定义策略，不使用扩展自己的服务器；关闭后不会删除云端已有数据。',
   'settings.syncEnable': '在此设备启用同步',
   'settings.syncEnableHelp':
     '需要浏览器账号已开启同步功能；只在同一 Chrome 账号或同一 Edge 账号的设备间生效，不同步关闭历史、标签页或清理记录。',

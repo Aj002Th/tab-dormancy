@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TabDormancyService } from '../../src/background/service';
 import { encodeSyncRecord } from '../../src/core/sync/codec';
 import {
@@ -120,6 +120,48 @@ function strategyRecordValue(id: string, expression: unknown) {
 }
 
 describe('config sync integration', () => {
+  it('enables cloud sync by default on first service start and publishes configuration', async () => {
+    const remote = new MemoryStorage();
+    const a = createDevice(remote, 'a');
+    await a.service.bootstrap();
+    await vi.waitFor(async () => {
+      const status = await a.service.getSyncStatus();
+      expect(status.enabled).toBe(true);
+      expect(status.state).toBe('synced');
+      expect(remote.data[SYNC_META_KEY]).toEqual({ v: 1 });
+    });
+    for (const field of SYNC_SETTING_FIELDS) {
+      expect(remote.data[settingRecordKey(field)]).toBeDefined();
+    }
+    expect(a.browser.storageLocal.data[STORAGE_KEYS.syncState]).toMatchObject({ enabled: true });
+  });
+
+  it('keeps an explicit opt-out across service restarts', async () => {
+    const remote = new MemoryStorage();
+    const a = createDevice(remote, 'a', { now: 100_000 });
+    await a.service.bootstrap();
+    await a.service.syncNow();
+    await a.service.disableConfigSync();
+    const disabledRemote = JSON.stringify(remote.data);
+
+    let counter = 0;
+    const restarted = new TabDormancyService({
+      browser: a.browser,
+      repo: new Repo(a.browser.storageLocal, a.browser.storageSession, () => 200_000),
+      now: () => 200_000,
+      id: () => `a-restarted-${counter++}`,
+      userAgent: () => CHROME_132,
+    });
+    await restarted.bootstrap();
+    const status = await restarted.getSyncStatus();
+    expect(status.enabled).toBe(false);
+    expect(status.state).toBe('disabled');
+
+    await restarted.updateSettings({ idleThresholdMinutes: 88 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(JSON.stringify(remote.data)).toBe(disabledRemote);
+  });
+
   it('publishes local settings and no built-ins or history to an empty cloud', async () => {
     const remote = new MemoryStorage();
     const a = createDevice(remote, 'a');

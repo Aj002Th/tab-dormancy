@@ -22,8 +22,8 @@ Available on the [Chrome Web Store](https://chromewebstore.google.com/detail/tab
 - **Quick cleanup** — keep up to 4 favorite strategies as popup buttons with a two-step confirmation.
 - **Safe by default** — protects pinned, audible, active, and grouped tabs, keeps at least one tab per window, and supports a custom protection list.
 - **Searchable history and restore** — search closed tabs, undo the last cleanup, or restore by original window and tab group.
-- **Local-first privacy** — no network requests, telemetry, analytics, content scripts, host permissions, or history API. Optional configuration sync uses only your browser account's built-in sync when you enable it.
-- **Optional browser sync** — sync settings and custom strategies across devices signed into the same Chrome or Edge account. Closed history and cleanup records never leave the device.
+- **Local-first privacy** — no network requests, telemetry, analytics, content scripts, host permissions, or history API. Configuration sync is on by default, can be turned off in Settings, and uses only your browser account's built-in sync.
+- **Browser account sync, on by default** — sync settings and custom strategies across devices signed into the same Chrome or Edge account. Closed history and cleanup records never leave the device.
 - **Backup and migration** — export and import settings and custom strategies as JSON.
 
 ## Install
@@ -37,7 +37,7 @@ Supports Chrome 121+ and the latest Chromium-based Edge. Firefox and Safari are 
 
 ## Privacy and permissions
 
-Settings, strategies, and closed-tab history stay in local extension storage by default. If you turn on cloud sync in Settings, settings and custom strategies are copied to your browser account's built-in sync storage (`chrome.storage.sync`) and synchronized by Chrome or Edge; closed history, tabs, and cleanup records are never synced, and the extension makes no network requests of its own. The extension does not request host permissions, inject content scripts, or read the browser history API. It uses `tabs`, `storage`, `idle`, `alarms`, `tabGroups`, and `sessions`. See the [privacy policy](https://aj002th.github.io/tab-dormancy/privacy/) for details.
+Closed-tab history stays in local extension storage. Cloud sync is on by default: settings and custom strategies are copied to your browser account's built-in sync storage (`chrome.storage.sync`) and synchronized by Chrome or Edge. You can turn cloud sync off at any time in Settings; closed history, tabs, and cleanup records are never synced, and the extension makes no network requests of its own. The extension does not request host permissions, inject content scripts, or read the browser history API. It uses `tabs`, `storage`, `idle`, `alarms`, `tabGroups`, and `sessions`. See the [privacy policy](https://aj002th.github.io/tab-dormancy/privacy/) for details.
 
 ## Documentation
 

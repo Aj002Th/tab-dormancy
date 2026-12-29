@@ -258,7 +258,7 @@ export const en: Record<MessageKey, Message> = {
   // --- settings ---
   'settings.title': 'Settings',
   'settings.subtitle':
-    'Uses native browser APIs. Optional cloud sync goes only through your browser account. No usage data is collected.',
+    'Uses native browser APIs. Cloud sync is on by default and can be turned off; it goes only through your browser account. No usage data is collected.',
   'settings.loading': 'Loading settings…',
   'settings.save': 'Save',
   'settings.appearance': 'Appearance',
@@ -320,7 +320,7 @@ export const en: Record<MessageKey, Message> = {
   'settings.imported': 'Imported {count} strategies',
   'settings.sync': 'Cloud sync',
   'settings.syncHelp':
-    'Sync settings and custom strategies between devices through your browser account sync. No extension-operated server is used.',
+    'On by default and can be turned off at any time. Syncs settings and custom strategies between devices through your browser account sync; no extension-operated server is used, and turning it off does not erase data already in cloud storage.',
   'settings.syncEnable': 'Enable sync on this device',
   'settings.syncEnableHelp':
     'Requires browser sync to be enabled for your account. Works only between devices signed into the same Chrome or Edge account; closed history, tabs and cleanup records are never synced.',
