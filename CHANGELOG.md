@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.9](https://github.com/Aj002Th/tab-dormancy/compare/v0.2.8...v0.2.9) (2026-12-29)
+
+
+### Features
+
+* **sync:** add browser account configuration sync ([#21](https://github.com/Aj002Th/tab-dormancy/issues/21)) ([c49858f](https://github.com/Aj002Th/tab-dormancy/commit/c49858fa9ea29fc93c7f37bc376e43de30479ffa))
+
 ## [0.2.8](https://github.com/Aj002Th/tab-dormancy/compare/v0.2.7...v0.2.8) (2026-12-28)
 
 
