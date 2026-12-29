@@ -257,7 +257,8 @@ export const en: Record<MessageKey, Message> = {
   'summary.boolean.onlyTabInWindow': 'Only tab',
   // --- settings ---
   'settings.title': 'Settings',
-  'settings.subtitle': 'Uses only native Chrome state. No usage data, no network requests.',
+  'settings.subtitle':
+    'Uses native browser APIs. Optional cloud sync goes only through your browser account. No usage data is collected.',
   'settings.loading': 'Loading settings…',
   'settings.save': 'Save',
   'settings.appearance': 'Appearance',

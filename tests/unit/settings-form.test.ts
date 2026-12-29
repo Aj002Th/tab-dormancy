@@ -5,6 +5,7 @@ import type { Settings, SettingsPatch } from '../../src/shared/types';
 import {
   changedSettingsPatch,
   isSettingsDirty,
+  mergeBackgroundSettings,
   parseSettingsForm,
   type SettingsForm,
   toSettingsForm,
@@ -203,6 +204,24 @@ describe('settings form', () => {
     expect('patch' in protectionChange && changedSettingsPatch(protectionChange.patch, saved)).toEqual({
       protectedPatterns: ['example.com'],
     });
+  });
+
+  it('merges background updates into untouched fields while preserving local edits', () => {
+    const previousSaved: Settings = { ...saved, idleThresholdMinutes: 15, lockDelayMinutes: 15 };
+    const nextSaved: Settings = {
+      ...saved,
+      idleThresholdMinutes: 43,
+      lockDelayMinutes: 7,
+      theme: 'dark',
+    };
+    const currentForm: SettingsForm = form({ idleThresholdMinutes: '99', theme: 'light' });
+    const merged = mergeBackgroundSettings(currentForm, previousSaved, nextSaved);
+    expect(merged).toMatchObject({
+      idleThresholdMinutes: '99',
+      lockDelayMinutes: '7',
+      theme: 'light',
+    });
+    expect(merged.protectedPatterns).toBe(toSettingsForm(nextSaved).protectedPatterns);
   });
 
   it('includes language in the form and dirty check', () => {

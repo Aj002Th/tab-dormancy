@@ -21,6 +21,7 @@ import { applyTheme } from '../theme';
 import {
   changedSettingsPatch,
   isSettingsDirty,
+  mergeBackgroundSettings,
   type SettingsErrors,
   type SettingsForm,
   toSettingsForm,
@@ -135,9 +136,32 @@ export function SettingsPage() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [pendingSyncReset, setPendingSyncReset] = useState(false);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  const aliveRef = useRef(true);
+  const silentRefreshRunning = useRef(false);
+  const silentRefreshQueued = useRef(false);
+  const liveState = useRef({
+    ready: false,
+    dirty: false,
+    saving: false,
+    syncBusy: false,
+    ioBusy: false,
+    pendingImport: false,
+    form: null as SettingsForm | null,
+    saved: null as Settings | null,
+  });
 
   const dirty = form !== null && saved !== null && isSettingsDirty(form, saved);
   const atDefaults = form !== null && !isSettingsDirty(form, DEFAULT_SETTINGS);
+  liveState.current = {
+    ready: state !== null && form !== null && saved !== null,
+    dirty,
+    saving,
+    syncBusy,
+    ioBusy: ioBusy !== null,
+    pendingImport: pendingImport !== null,
+    form,
+    saved,
+  };
 
   function showNotice(text: string, tone: 'saved' | 'info' = 'saved') {
     setNotice({ text, tone });
@@ -169,12 +193,53 @@ export function SettingsPage() {
     }
   }
 
+  async function refreshFromStorage(): Promise<void> {
+    if (silentRefreshRunning.current) {
+      silentRefreshQueued.current = true;
+      return;
+    }
+    silentRefreshRunning.current = true;
+    try {
+      const [next, nextSync] = await Promise.all([
+        send<StateSnapshot>({ type: 'state.get' }),
+        send<SyncStatus>({ type: 'sync.status' }),
+      ]);
+      if (!aliveRef.current) return;
+      setSyncStatus(nextSync);
+      const guard = liveState.current;
+      if (!guard.ready || guard.saving || guard.syncBusy || guard.ioBusy || guard.pendingImport) return;
+      applyTheme(next.settings.theme);
+      applyLanguage(next.settings.language);
+      setState(next);
+      if (!guard.dirty) {
+        setSaved(next.settings);
+        setForm(toSettingsForm(next.settings));
+      } else if (guard.form && guard.saved) {
+        setSaved(next.settings);
+        setForm(mergeBackgroundSettings(guard.form, guard.saved, next.settings));
+      }
+    } catch {
+      // Keep the previous values when the background is unavailable.
+    } finally {
+      silentRefreshRunning.current = false;
+      if (silentRefreshQueued.current && aliveRef.current) {
+        silentRefreshQueued.current = false;
+        void refreshFromStorage();
+      } else {
+        silentRefreshQueued.current = false;
+      }
+    }
+  }
+
   useEffect(() => {
+    aliveRef.current = true;
     void load();
+    return () => {
+      aliveRef.current = false;
+    };
   }, []);
 
   useEffect(() => {
-    let alive = true;
     const onChanged = (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => {
       if (areaName !== 'sync' && areaName !== 'local') return;
       if (
@@ -185,19 +250,10 @@ export function SettingsPage() {
       ) {
         return;
       }
-      void send<SyncStatus>({ type: 'sync.status' })
-        .then((next) => {
-          if (alive) setSyncStatus(next);
-        })
-        .catch(() => {
-          // Keep the previous status when the background is unavailable.
-        });
+      void refreshFromStorage();
     };
     chrome.storage.onChanged.addListener(onChanged);
-    return () => {
-      alive = false;
-      chrome.storage.onChanged.removeListener(onChanged);
-    };
+    return () => chrome.storage.onChanged.removeListener(onChanged);
   }, []);
 
   useEffect(() => {

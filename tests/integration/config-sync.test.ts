@@ -464,6 +464,28 @@ describe('config sync integration', () => {
         },
         error: 'INVALID_DATA',
       },
+      {
+        name: 'custom strategy colliding with a built-in id',
+        setup: (remote) => {
+          remote.data[SYNC_META_KEY] = { v: 1 };
+          remote.data[strategyRecordKey('preset:standard')] = settingRecord(
+            [1, 0, 'x'],
+            strategyRecordValue('preset:standard', conditionExpression()),
+          );
+        },
+        error: 'INVALID_DATA',
+      },
+      {
+        name: 'prototype-problematic strategy id',
+        setup: (remote) => {
+          remote.data[SYNC_META_KEY] = { v: 1 };
+          remote.data[strategyRecordKey('__proto__')] = settingRecord(
+            [1, 0, 'x'],
+            strategyRecordValue('__proto__', conditionExpression()),
+          );
+        },
+        error: 'INVALID_DATA',
+      },
     ];
 
     for (const item of cases) {

@@ -253,7 +253,7 @@ export const zh = {
   'summary.boolean.onlyTabInWindow': '窗口唯一',
   // --- settings ---
   'settings.title': '设置',
-  'settings.subtitle': '只使用 Chrome 原生状态，不采集使用数据，不发网络请求。',
+  'settings.subtitle': '使用浏览器原生能力；可选云同步只通过浏览器账号进行，不采集使用数据。',
   'settings.loading': '正在加载设置…',
   'settings.save': '保存设置',
   'settings.appearance': '外观',

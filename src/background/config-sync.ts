@@ -6,10 +6,8 @@ import { mergeSyncConfig } from '../core/sync/merge';
 import {
   isSyncSettingField,
   SYNC_KEY_PREFIX,
-  SYNC_MAX_ITEMS,
   SYNC_META_KEY,
   SYNC_QUOTA_BYTES,
-  SYNC_QUOTA_BYTES_PER_ITEM,
   SYNC_SCHEMA_VERSION,
   SYNC_SETTING_FIELDS,
   SYNC_SETTING_PREFIX,
@@ -18,6 +16,7 @@ import {
   settingRecordKey,
   strategyRecordKey,
 } from '../core/sync/model';
+import { checkSyncQuota, totalSyncBytes } from '../core/sync/quota';
 import type { Browser } from '../platform/browser';
 import type { Repo } from '../platform/storage';
 import { ALARM_SYNC, DEFAULT_SETTINGS } from '../shared/constants';
@@ -55,7 +54,7 @@ type ParsedRemote =
   | { kind: 'ok'; snapshot: SyncRemoteSnapshot }
   | { kind: 'error'; code: SyncErrorCode };
 
-type QuotaResult = { ok: true } | { ok: false; code: 'TOO_LARGE' | 'ITEM_TOO_LARGE' };
+const RESERVED_STRATEGY_IDS = new Set(['__proto__', 'prototype', 'constructor']);
 
 const EMPTY_SNAPSHOT: SyncRemoteSnapshot = { settings: {}, strategies: {} };
 
@@ -82,29 +81,6 @@ function deepEqual(a: unknown, b: unknown): boolean {
   return firstKeys.every((key) => Object.hasOwn(second, key) && deepEqual(first[key], second[key]));
 }
 
-function totalBytes(entries: Record<string, unknown>): number {
-  const encoder = new TextEncoder();
-  let total = 0;
-  for (const [key, value] of Object.entries(entries)) {
-    total += encoder.encode(JSON.stringify(value)).byteLength + key.length;
-  }
-  return total;
-}
-
-function checkQuota(entries: Record<string, unknown>): QuotaResult {
-  const keys = Object.keys(entries);
-  if (keys.length > SYNC_MAX_ITEMS) return { ok: false, code: 'TOO_LARGE' };
-  const encoder = new TextEncoder();
-  let total = 0;
-  for (const key of keys) {
-    const bytes = encoder.encode(JSON.stringify(entries[key])).byteLength + key.length;
-    if (bytes > SYNC_QUOTA_BYTES_PER_ITEM) return { ok: false, code: 'ITEM_TOO_LARGE' };
-    total += bytes;
-  }
-  if (total > SYNC_QUOTA_BYTES) return { ok: false, code: 'TOO_LARGE' };
-  return { ok: true };
-}
-
 function parseSettingValue(field: keyof Settings, value: unknown): { ok: true; value: unknown } | { ok: false } {
   const candidate = { ...cloneSettings(DEFAULT_SETTINGS), [field]: value } as Settings;
   const parsed = parseConfigBundle({
@@ -119,6 +95,7 @@ function parseSettingValue(field: keyof Settings, value: unknown): { ok: true; v
 }
 
 function parseStrategyValue(id: string, value: unknown): { ok: true; value: Strategy | null } | { ok: false } {
+  if (id.startsWith('preset:') || RESERVED_STRATEGY_IDS.has(id)) return { ok: false };
   if (value === null) return { ok: true, value: null };
   const parsed = parseConfigBundle({
     app: CONFIG_APP,
@@ -463,7 +440,10 @@ export class ConfigSync {
     }
     if (version > SYNC_SCHEMA_VERSION) return { kind: 'error', code: 'UNSUPPORTED_VERSION' };
 
-    const snapshot: SyncRemoteSnapshot = { settings: {}, strategies: {} };
+    const snapshot: SyncRemoteSnapshot = {
+      settings: Object.create(null) as SyncRemoteSnapshot['settings'],
+      strategies: Object.create(null) as SyncRemoteSnapshot['strategies'],
+    };
     for (const key of keys) {
       if (key === SYNC_META_KEY) continue;
       if (key.startsWith(SYNC_SETTING_PREFIX)) {
@@ -622,7 +602,7 @@ export class ConfigSync {
     const hasUnpublished = Object.keys(publish).length > 0 || removeKeys.length > 0;
     if (hasUnpublished) meta.pending = true;
 
-    const quota = checkQuota(candidate);
+    const quota = checkSyncQuota(candidate);
     if (!quota.ok) {
       await this.fail(quota.code, false);
       return;
@@ -642,7 +622,7 @@ export class ConfigSync {
     meta.pending = false;
     meta.lastError = null;
     meta.lastSyncedAt = nowMs;
-    meta.usedBytes = totalBytes(candidate);
+    meta.usedBytes = totalSyncBytes(candidate);
     await this.saveMeta();
     await this.clearRetryAlarm();
   }

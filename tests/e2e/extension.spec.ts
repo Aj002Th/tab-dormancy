@@ -971,6 +971,42 @@ test('settings enables and disables cloud sync with visible status', async ({ co
   await expect(dashboard.getByTestId('settings-sync-status')).toContainText('未开启');
 });
 
+test('settings refreshes a clean form when background sync merges remote settings', async ({
+  context,
+  extensionId,
+}) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#/settings`);
+  await dashboard.locator('.settings-sections').waitFor();
+  await dashboard.getByTestId('settings-sync-enabled').check();
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('已同步');
+
+  await dashboard.evaluate(async () => {
+    await chrome.storage.sync.set({
+      'tds:setting:idleThresholdMinutes': {
+        c: [Date.now() + 60_000_000, 0, 'e2e-remote'],
+        v: 42,
+      },
+    });
+  });
+  await expect(dashboard.getByTestId('settings-idle')).toHaveValue('42');
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('已同步');
+
+  await dashboard.getByTestId('settings-idle').fill('99');
+  await dashboard.evaluate(async () => {
+    const clock = [Date.now() + 120_000_000, 0, 'e2e-remote-2'];
+    await chrome.storage.sync.set({
+      'tds:setting:idleThresholdMinutes': { c: clock, v: 43 },
+      'tds:setting:lockDelayMinutes': { c: clock, v: 7 },
+    });
+  });
+  await expect(dashboard.getByTestId('settings-lock-delay')).toHaveValue('7');
+  await expect(dashboard.getByTestId('settings-idle')).toHaveValue('99');
+  await dashboard.getByTestId('settings-discard').click();
+  await expect(dashboard.getByTestId('settings-idle')).toHaveValue('43');
+  await expect(dashboard.getByTestId('settings-lock-delay')).toHaveValue('7');
+});
+
 test('settings surfaces background sync errors, guards dirty forms and resets corrupt cloud data', async ({
   context,
   extensionId,
