@@ -801,6 +801,7 @@ test('settings theme applies to dashboard and popup', async ({ context, extensio
     '#111113',
   );
 
+  await dashboard.bringToFront();
   await chooseSelect(theme, 'system');
   await dashboard.getByTestId('settings-save').click();
   await expect(dashboard.getByText('设置已保存')).toBeVisible();
@@ -1009,6 +1010,30 @@ test('settings refreshes a clean form when background sync merges remote setting
   await dashboard.getByTestId('settings-discard').click();
   await expect(dashboard.getByTestId('settings-idle')).toHaveValue('43');
   await expect(dashboard.getByTestId('settings-lock-delay')).toHaveValue('7');
+});
+
+test('settings keeps select menus open when background sync updates settings', async ({ context, extensionId }) => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`chrome-extension://${extensionId}/dashboard.html#/settings`);
+  await dashboard.locator('.settings-sections').waitFor();
+  await expect(dashboard.getByTestId('settings-sync-status')).toContainText('已同步');
+
+  await dashboard.getByTestId('settings-theme').click();
+  const darkOption = dashboard.locator('[role="option"][data-value="dark"]');
+  await expect(darkOption).toBeVisible();
+
+  await dashboard.evaluate(async () => {
+    await chrome.storage.sync.set({
+      'tds:setting:lockDelayMinutes': {
+        c: [Date.now() + 60_000_000, 0, 'e2e-menu'],
+        v: 5,
+      },
+    });
+  });
+  await expect(dashboard.getByTestId('settings-lock-delay')).toHaveValue('5');
+  await expect(darkOption).toBeVisible();
+  await darkOption.click();
+  await expect(dashboard.getByTestId('settings-theme')).toHaveAttribute('data-value', 'dark');
 });
 
 test('settings locks configuration fields while a sync action is in flight', async ({ context, extensionId }) => {

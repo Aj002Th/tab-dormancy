@@ -152,18 +152,25 @@ export function Select(props: SelectProps) {
 
   useEffect(() => {
     if (!open) return;
-    const element = trigger.current;
-    const host = menu.current;
-    if (!element || !host) return;
     paintMenu();
     window.addEventListener('resize', paintMenu);
     window.addEventListener('scroll', paintMenu, true);
     return () => {
       window.removeEventListener('resize', paintMenu);
       window.removeEventListener('scroll', paintMenu, true);
-      removeMenu();
     };
   }, [open, props.options, props.value]);
+
+  useEffect(
+    () => () => {
+      if (outsideListener.current) {
+        document.removeEventListener('pointerdown', outsideListener.current);
+        outsideListener.current = null;
+      }
+      removeMenu();
+    },
+    [],
+  );
 
   return (
     <button
