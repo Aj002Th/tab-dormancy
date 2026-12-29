@@ -1107,6 +1107,15 @@ test('popup shows the installed version', async ({ context, extensionId }) => {
   await expect(popup.getByRole('heading', { level: 1 })).toHaveAccessibleName(`Tab Dormancy v${manifest.version}`);
 });
 
+test('unpacked install sets DEV badge and unpacked tooltip', async ({ context }) => {
+  const manifest = JSON.parse(await readFile('dist/manifest.json', 'utf8')) as { version: string };
+  const worker = defined(context.serviceWorkers()[0], 'service worker');
+  await expect.poll(() => worker.evaluate(() => chrome.action.getBadgeText({}))).toBe('DEV');
+  await expect
+    .poll(() => worker.evaluate(() => chrome.action.getTitle({})))
+    .toBe(`Tab Dormancy (unpacked) v${manifest.version}`);
+});
+
 test('dashboard sidebar shows the version and repository link', async ({ context, extensionId }) => {
   const manifest = JSON.parse(await readFile('dist/manifest.json', 'utf8')) as { version: string };
   const page = await context.newPage();
