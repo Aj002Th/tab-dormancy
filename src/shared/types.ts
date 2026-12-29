@@ -155,6 +155,7 @@ export type LocalSyncState = {
   knownStrategies: Record<string, string>;
   clocks: SyncClocks;
   pending: boolean;
+  runtimePending?: boolean;
   lastSyncedAt: number | null;
   lastError: SyncErrorCode | null;
   usedBytes: number | null;

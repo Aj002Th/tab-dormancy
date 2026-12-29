@@ -357,6 +357,7 @@ export class ConfigSync {
       knownStrategies,
       clocks: { settings: {}, strategies: {} },
       pending: false,
+      runtimePending: false,
       lastSyncedAt: null,
       lastError,
       usedBytes: null,
@@ -532,6 +533,7 @@ export class ConfigSync {
     const configChanged = settingsChanged || strategiesChanged;
     const builtins = local.strategies.filter((strategy) => strategy.builtin);
     const nextConfig = { settings: merged.settings, strategies: [...builtins, ...merged.strategies] };
+    const nextKnownStrategies = await fingerprintMap(merged.strategies);
     if (configChanged) {
       try {
         await this.deps.writeConfig(nextConfig);
@@ -543,11 +545,13 @@ export class ConfigSync {
 
     meta.clocks = merged.clocks;
     meta.knownSettings = cloneSettings(merged.settings);
-    meta.knownStrategies = await fingerprintMap(merged.strategies);
-    if (configChanged) {
+    meta.knownStrategies = nextKnownStrategies;
+    if (configChanged || meta.runtimePending === true) {
       try {
         await this.deps.applyRuntime(nextConfig);
+        meta.runtimePending = false;
       } catch {
+        meta.runtimePending = true;
         await this.fail('FAILED', false);
         return;
       }

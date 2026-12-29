@@ -431,9 +431,15 @@ describe('config sync integration', () => {
       setIdle(seconds);
     };
     a.setNow(502_000);
+    expect(a.browser.detectionInterval).not.toBe(3600);
     const failed = await a.service.syncNow();
     expect(failed.state).toBe('error');
     expect((await a.service.getState()).settings.idleThresholdMinutes).toBe(60);
+    expect(a.browser.detectionInterval).not.toBe(3600);
+
+    const retried = await a.service.syncNow();
+    expect(retried.state).toBe('synced');
+    expect(a.browser.detectionInterval).toBe(3600);
 
     b.setNow(503_000);
     await b.service.updateSettings({ idleThresholdMinutes: 70 });
@@ -444,6 +450,7 @@ describe('config sync integration', () => {
     await b.service.syncNow();
     expect((await a.service.getState()).settings.idleThresholdMinutes).toBe(70);
     expect((await b.service.getState()).settings.idleThresholdMinutes).toBe(70);
+    expect(a.browser.detectionInterval).toBe(4200);
   });
 
   it('pauses on unsupported versions, incomplete remote and invalid records without writing', async () => {
