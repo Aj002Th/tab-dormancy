@@ -7,31 +7,45 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to build and release (for example v0.1.0)'
+        description: 'Existing tag to build and release (for example v0.2.10)'
         required: true
         type: string
+      target:
+        description: 'What to publish'
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - stores
+          - chrome
+          - edge
+          - github-release
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
 jobs:
-  release:
+  prepare:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ env.RELEASE_TAG }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -42,19 +56,47 @@ jobs:
       - name: Verify
         run: npm run verify
 
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
       - name: End-to-end tests
-        run: xvfb-run -a npm run test:e2e
+        run: xvfb-run -a npx playwright test
 
       - name: Package extension
-        id: package
         run: npm run package:zip -- --tag "$RELEASE_TAG"
 
+      - name: Upload release bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-bundle
+          path: |
+            release/*.zip
+            release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  github-release:
+    needs: prepare
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && (github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'github-release') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download release bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: release-bundle
+          path: release
+
       - name: Upload release assets
-        id: upload_release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: ${{ env.RELEASE_TAG }}
@@ -64,8 +106,34 @@ jobs:
           fail_on_unmatched_files: true
           generate_release_notes: false
 
+  publish-edge:
+    needs: [prepare, github-release]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.github-release.result == 'success' || needs.github-release.result == 'skipped') && (github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'stores' || inputs.target == 'edge') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    concurrency:
+      group: release-edge-${{ inputs.tag || github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Download release bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: release-bundle
+          path: release
+
       - name: Publish to Microsoft Edge Add-ons
-        if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.upload_release.outcome == 'success' }}
         env:
           EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
           EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
@@ -73,8 +141,34 @@ jobs:
           EDGE_PUBLISH_NOTES: ${{ vars.EDGE_PUBLISH_NOTES }}
         run: node scripts/publish-edge.mjs "release/tab-dormancy-${RELEASE_TAG}.zip"
 
+  publish-chrome:
+    needs: [prepare, github-release]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.github-release.result == 'success' || needs.github-release.result == 'skipped') && (github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'stores' || inputs.target == 'chrome') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    concurrency:
+      group: release-chrome-${{ inputs.tag || github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Download release bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: release-bundle
+          path: release
+
       - name: Publish to Chrome Web Store
-        if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.upload_release.outcome == 'success' }}
         env:
           CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
           CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
