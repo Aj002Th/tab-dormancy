@@ -97,3 +97,17 @@ The ZIP contains the contents of `dist/`, with `manifest.json` at the archive ro
 - `package.json` and `dist/manifest.json` have the same version;
 - when `--tag` is passed, the tag matches the version;
 - the build artifacts are complete and pass the JS/CSS size gates.
+
+## Release workflows
+
+Pushing a `v*` tag runs the `Release` workflow: build and tests, upload GitHub Release assets, then publish to Edge and Chrome in parallel. Each publishing target is its own job, so a failed store can be retried without touching the others.
+
+The `Release` workflow can also be dispatched manually with an existing tag and a `target`:
+
+- `all`: GitHub Release + Edge + Chrome
+- `stores`: Edge + Chrome only
+- `chrome`: Chrome Web Store only
+- `edge`: Microsoft Edge Add-ons only
+- `github-release`: GitHub Release assets only
+
+The `prepare` job always re-runs verification, E2E tests and packaging from that tag, then passes the ZIP and `SHA256SUMS` to the publishing jobs as an artifact, avoiding duplicate packaging or resubmitting stores that already succeeded.

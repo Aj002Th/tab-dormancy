@@ -97,3 +97,17 @@ ZIP 内是 `dist/` 的内容，`manifest.json` 位于压缩包根目录。打包
 - `package.json` 与 `dist/manifest.json` 的版本一致；
 - 传入 `--tag` 时，tag 与版本一致；
 - 构建产物完整，并通过 JS/CSS 体积门禁。
+
+## 发布流水线
+
+推送 `v*` tag 时，`Release` workflow 会依次运行构建测试、上传 GitHub Release、并行提交 Edge 和 Chrome 商店。三个发布目标各自独立成 job，某一商店失败时可以只重试该商店。
+
+也可以在 Actions 中手动触发 `Release` workflow，填写已有 tag 和 `target`：
+
+- `all`：GitHub Release + Edge + Chrome
+- `stores`：只发布 Edge + Chrome
+- `chrome`：只提交 Chrome Web Store
+- `edge`：只提交 Microsoft Edge Add-ons
+- `github-release`：只上传 GitHub Release 资源
+
+`prepare` job 每次都会从该 tag 重新执行校验、E2E、打包，并把 ZIP 与 `SHA256SUMS` 传给后续 job，不会再重复打包或提交已经成功的商店。
