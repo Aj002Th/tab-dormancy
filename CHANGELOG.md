@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.11](https://github.com/Aj002Th/tab-dormancy/compare/v0.2.10...v0.2.11) (2026-12-30)
+
+
+### Features
+
+* mark unpacked installs with DEV indicators ([#26](https://github.com/Aj002Th/tab-dormancy/issues/26)) ([975ee41](https://github.com/Aj002Th/tab-dormancy/commit/975ee41a419806d60d7ed281ca41a9d1237de436))
+
 ## [0.2.10](https://github.com/Aj002Th/tab-dormancy/compare/v0.2.9...v0.2.10) (2026-12-29)
 
 
