@@ -79,7 +79,8 @@ jobs:
             release/*.zip
             release/SHA256SUMS
           if-no-files-found: error
-          retention-days: 7
+          overwrite: true
+          retention-days: 30
 
   github-release:
     needs: prepare
@@ -110,12 +111,9 @@ jobs:
     needs: [prepare, github-release]
     if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.github-release.result == 'success' || needs.github-release.result == 'skipped') && (github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'stores' || inputs.target == 'edge') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
-    concurrency:
-      group: release-edge-${{ inputs.tag || github.ref_name }}
-      cancel-in-progress: false
     steps:
       - name: Checkout release tag
         uses: actions/checkout@v7
@@ -145,12 +143,9 @@ jobs:
     needs: [prepare, github-release]
     if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.github-release.result == 'success' || needs.github-release.result == 'skipped') && (github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'stores' || inputs.target == 'chrome') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
-    concurrency:
-      group: release-chrome-${{ inputs.tag || github.ref_name }}
-      cancel-in-progress: false
     steps:
       - name: Checkout release tag
         uses: actions/checkout@v7
