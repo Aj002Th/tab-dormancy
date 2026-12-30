@@ -5,6 +5,14 @@ export type MarkerAction = {
   setBadgeBackgroundColor(details: { color: string }): Promise<void>;
   setBadgeTextColor(details: { color: string }): Promise<void>;
   setTitle(details: { title: string }): Promise<void>;
+  setIcon(details: { path: Record<string, string> }): Promise<void>;
+};
+
+export const UNPACKED_ICON_PATHS: Record<string, string> = {
+  16: 'icons/dev-16.png',
+  32: 'icons/dev-32.png',
+  48: 'icons/dev-48.png',
+  128: 'icons/dev-128.png',
 };
 
 export async function applyUnpackedMarker(
@@ -19,6 +27,7 @@ export async function applyUnpackedMarker(
     action.setBadgeBackgroundColor({ color: '#b45309' }),
     action.setBadgeTextColor({ color: '#ffffff' }),
     action.setTitle({ title: `Tab Dormancy (unpacked) v${version}` }),
+    action.setIcon({ path: UNPACKED_ICON_PATHS }),
   ]);
 }
 

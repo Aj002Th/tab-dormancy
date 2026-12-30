@@ -1136,6 +1136,22 @@ test('unpacked install sets DEV badge and unpacked tooltip', async ({ context })
   await expect
     .poll(() => worker.evaluate(() => chrome.action.getTitle({})))
     .toBe(`Tab Dormancy (unpacked) v${manifest.version}`);
+  const iconApplied = await worker.evaluate(async () => {
+    try {
+      await chrome.action.setIcon({
+        path: {
+          16: 'icons/dev-16.png',
+          32: 'icons/dev-32.png',
+          48: 'icons/dev-48.png',
+          128: 'icons/dev-128.png',
+        },
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  expect(iconApplied).toBe(true);
 });
 
 test('dashboard sidebar shows the version and repository link', async ({ context, extensionId }) => {

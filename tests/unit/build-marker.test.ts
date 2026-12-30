@@ -8,6 +8,7 @@ function fakeAction() {
     setBadgeBackgroundColor: vi.fn(async () => {}),
     setBadgeTextColor: vi.fn(async () => {}),
     setTitle: vi.fn(async () => {}),
+    setIcon: vi.fn(async () => {}),
   };
 }
 
@@ -22,6 +23,14 @@ describe('applyUnpackedMarker', () => {
     expect(action.setBadgeTextColor).toHaveBeenCalledWith({ color: '#ffffff' });
     expect(action.setTitle).toHaveBeenCalledWith({
       title: 'Tab Dormancy (unpacked) v0.2.10',
+    });
+    expect(action.setIcon).toHaveBeenCalledWith({
+      path: {
+        16: 'icons/dev-16.png',
+        32: 'icons/dev-32.png',
+        48: 'icons/dev-48.png',
+        128: 'icons/dev-128.png',
+      },
     });
   });
 
@@ -39,6 +48,7 @@ describe('applyUnpackedMarker', () => {
       expect(action.setBadgeBackgroundColor).not.toHaveBeenCalled();
       expect(action.setBadgeTextColor).not.toHaveBeenCalled();
       expect(action.setTitle).not.toHaveBeenCalled();
+      expect(action.setIcon).not.toHaveBeenCalled();
     }
   });
 

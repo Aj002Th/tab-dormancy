@@ -26,6 +26,7 @@ function markUnpacked(): void {
       setBadgeBackgroundColor: (details) => chrome.action.setBadgeBackgroundColor(details),
       setBadgeTextColor: (details) => chrome.action.setBadgeTextColor(details),
       setTitle: (details) => chrome.action.setTitle(details),
+      setIcon: (details) => chrome.action.setIcon(details),
     },
     chrome.runtime.getManifest().version,
   );
