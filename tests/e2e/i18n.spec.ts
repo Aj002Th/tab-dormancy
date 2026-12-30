@@ -4,17 +4,17 @@ import { chooseSelect, switchLanguage } from './i18n-helpers';
 test('language switches after saving and survives reload', async ({ context, extensionId }) => {
   const page = await context.newPage();
   await page.goto(`chrome-extension://${extensionId}/dashboard.html#/settings`);
-  await expect(page).toHaveTitle('Tab Dormancy · 控制台');
+  await expect(page).toHaveTitle('[DEV] Tab Dormancy · 控制台');
   await expect(page.getByRole('link', { name: '标签页', exact: true })).toBeVisible();
 
   await switchLanguage(page, 'en');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('link', { name: 'Tabs', exact: true })).toBeVisible();
-  await expect(page).toHaveTitle('Tab Dormancy · Dashboard');
+  await expect(page).toHaveTitle('[DEV] Tab Dormancy · Dashboard');
 
   await page.reload();
   await expect(page.getByRole('link', { name: 'Tabs', exact: true })).toBeVisible();
-  await expect(page).toHaveTitle('Tab Dormancy · Dashboard');
+  await expect(page).toHaveTitle('[DEV] Tab Dormancy · Dashboard');
 });
 
 test('discarding a language change keeps the previous language', async ({ context, extensionId }) => {
@@ -42,6 +42,8 @@ test('settings and diagnostics render in English', async ({ context, extensionId
   await expect(page.getByRole('heading', { name: 'Diagnostics', exact: true })).toBeVisible();
   await expect(page.getByTestId('diagnostics-status')).toHaveText('All available');
   await expect(page.getByTestId('diagnostics-item-lastAccessed')).toContainText('Available');
+  await expect(page.getByText('Install source')).toBeVisible();
+  await expect(page.getByTestId('diagnostics-install-type')).toHaveText('Unpacked (developer)');
 });
 
 test('tabs page renders in English', async ({ context, extensionId }) => {

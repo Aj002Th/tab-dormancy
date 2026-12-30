@@ -5,6 +5,7 @@ import type { StateSnapshot } from '../../shared/types';
 import { send } from '../api';
 import { Banner } from '../components/Banner';
 import { useLocale } from '../i18n';
+import { useUnpackedBuild } from '../use-unpacked';
 import { DiagnosticsPage } from './DiagnosticsPage';
 import { HistoryPage } from './HistoryPage';
 import { parseRoute, type Route, routeHref } from './routes';
@@ -15,12 +16,13 @@ import { hasUnsavedChanges, hasUnsavedStrategies } from './unsaved';
 
 export function Dashboard() {
   const locale = useLocale();
+  const unpacked = useUnpackedBuild();
   const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
   const [warnings, setWarnings] = useState<string[]>([]);
 
   useEffect(() => {
-    document.title = t('app.dashboardTitle');
-  }, [locale]);
+    document.title = unpacked ? `[DEV] ${t('app.dashboardTitle')}` : t('app.dashboardTitle');
+  }, [locale, unpacked]);
 
   const NAV: Array<{ route: Route; label: string }> = [
     { route: 'tabs', label: t('nav.tabs') },
@@ -114,7 +116,14 @@ export function Dashboard() {
         </nav>
         <p class="sidebar-note muted">{t('nav.note')}</p>
         <div class="sidebar-meta">
-          <span data-testid="sidebar-version">v{chrome.runtime.getManifest().version}</span>
+          <span class="sidebar-version-group">
+            <span data-testid="sidebar-version">v{chrome.runtime.getManifest().version}</span>
+            {unpacked && (
+              <span class="dev-chip" data-testid="sidebar-dev-chip">
+                DEV
+              </span>
+            )}
+          </span>
           <a
             class="sidebar-repo"
             data-testid="sidebar-repo-link"
