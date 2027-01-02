@@ -211,6 +211,30 @@ describe('history service', () => {
     expect(page.items[0]).toMatchObject({ id: 'a', strategyId: 'preset:standard', strategyName: '标准' });
   });
 
+  it('skips record hydration when summaries already carry strategy info', async () => {
+    const { repo, service } = await setup([record('a')]);
+    await repo.setHistoryIndex([
+      {
+        id: 'a',
+        url: 'https://example.com/a',
+        title: 'Title a',
+        domain: 'example.com',
+        closedAt: now,
+        trigger: 'idle',
+        status: 'closed',
+        restoredAt: null,
+        strategyId: 'preset:standard',
+        strategyName: '标准',
+      },
+    ]);
+    const recordsSpy = vi.spyOn(repo, 'getHistoryRecords');
+
+    const page = await service.queryHistory({ page: 1, pageSize: 50 });
+
+    expect(page.items[0]).toMatchObject({ id: 'a', strategyName: '标准' });
+    expect(recordsSpy).not.toHaveBeenCalled();
+  });
+
   it('returns results newest-first regardless of storage order', async () => {
     const { service } = await setup([
       record('a', { closedAt: now - 200 }),
