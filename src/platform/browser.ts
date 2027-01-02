@@ -6,6 +6,7 @@ export interface Browser {
   queryTabs(): Promise<chrome.tabs.Tab[]>;
   getTab(tabId: number): Promise<chrome.tabs.Tab | null>;
   removeTab(tabId: number): Promise<void>;
+  removeTabs(tabIds: number[]): Promise<void>;
   createTab(properties: chrome.tabs.CreateProperties): Promise<chrome.tabs.Tab>;
   groupTabs(tabIds: number[], createProperties?: { windowId?: number }): Promise<number>;
   updateTabGroup(groupId: number, properties: chrome.tabGroups.UpdateProperties): Promise<void>;

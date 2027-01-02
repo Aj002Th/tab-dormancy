@@ -30,6 +30,7 @@ import type {
   HistoryQuery,
   HistoryQueryResult,
   Language,
+  PlannedTab,
   QuickStrategyItem,
   QuickStrategyStatus,
   RestoreOptions,
@@ -57,6 +58,9 @@ export class TabDormancyService {
   private bootstrapPromise: Promise<void> | null = null;
   private capabilities: Capabilities | null = null;
   private running = false;
+  private historyRevision = 0;
+  private settingsRevision = 0;
+  private cleanupFinalize: Promise<void> | null = null;
   private readonly configSync: ConfigSync;
 
   constructor(protected readonly deps: ServiceDeps) {
@@ -75,6 +79,7 @@ export class TabDormancyService {
   }
 
   private async applySyncedConfig(settings: Settings): Promise<void> {
+    this.settingsRevision += 1;
     this.applyLocale(settings.language);
     await this.deps.browser.setIdleDetectionInterval(settings.idleThresholdMinutes * 60);
     if (!settings.lockCleanupEnabled) await this.deps.browser.clearAlarm(ALARM_LOCKED);
@@ -168,12 +173,12 @@ export class TabDormancyService {
     await this.configSync.start({ settings, strategies });
   }
 
-  async getCapabilities(): Promise<Capabilities> {
+  async getCapabilities(tabs?: chrome.tabs.Tab[]): Promise<Capabilities> {
     if (this.capabilities) return this.capabilities;
-    const tabs = await this.deps.browser.queryTabs();
+    const list = tabs ?? (await this.deps.browser.queryTabs());
     this.capabilities = detectCapabilities({
       userAgent: this.deps.userAgent(),
-      sampleTab: tabs[0],
+      sampleTab: list[0],
       hasTabGroups: true,
       hasSessions: true,
     });
@@ -304,22 +309,29 @@ export class TabDormancyService {
 
   async runCleanup(trigger: Trigger, strategyId?: string): Promise<CleanupResult> {
     await this.bootstrap();
+    if (this.cleanupFinalize) await this.cleanupFinalize;
     if (this.running) throw new AppError('BUSY', t('errors.busy'));
     this.running = true;
     const runId = this.deps.id();
     const startedAt = this.deps.now();
+    let lockAcquired = false;
+    let backgroundFinalize = false;
 
     try {
       if (!(await this.acquireLock(runId))) throw new AppError('BUSY', t('errors.busy'));
-      const { active, caps, settings, strategies } = await this.activeStrategy();
-      const strategy = strategyId === undefined ? active : requireStrategy(strategies, strategyId);
-      this.assertUsable(strategy, caps);
-
-      const [tabs, windows, groups] = await Promise.all([
+      lockAcquired = true;
+      const [settings, strategies, tabs, windows, groups] = await Promise.all([
+        this.deps.repo.getSettings(),
+        this.deps.repo.getStrategies(),
         this.deps.browser.queryTabs(),
         this.deps.browser.getWindows(),
         this.deps.browser.getTabGroups(),
       ]);
+      const active = requireStrategy(strategies, settings.activeStrategyId);
+      const caps = await this.getCapabilities(tabs);
+      const strategy = strategyId === undefined ? active : requireStrategy(strategies, strategyId);
+      this.assertUsable(strategy, caps);
+
       const plan = planCleanup({
         tabs,
         windows,
@@ -353,7 +365,10 @@ export class TabDormancyService {
         return result;
       }
 
-      const browserSessionId = await this.getBrowserSessionId();
+      const [browserSessionId, previousIndex] = await Promise.all([
+        this.getBrowserSessionId(),
+        this.deps.repo.getHistoryIndex(),
+      ]);
       const records = buildClosedRecords(plan, {
         trigger,
         strategy,
@@ -361,18 +376,23 @@ export class TabDormancyService {
         now: this.deps.now(),
         ids: () => this.deps.id(),
       });
-
-      const previousIndex = await this.deps.repo.getHistoryIndex();
+      const closedRecords = records.map((record) => ({ ...record, status: 'closed' as const }));
+      const nextIndex = [...closedRecords.map(toSummary), ...previousIndex];
+      const optimisticPruned =
+        selectExpired(nextIndex, this.deps.now(), settings.historyRetentionDays, settings.historyMaxRecords).removedIds
+          .length > 0;
       try {
-        await this.deps.repo.setHistoryIndex([...records.map(toSummary), ...previousIndex]);
-        await this.deps.repo.setHistoryRecords(records);
-        await this.deps.repo.setCleanupRun({
-          id: runId,
-          startedAt,
-          trigger,
-          strategyId: strategy.id,
-          browserSessionId,
-          drafts: records,
+        await this.deps.repo.beginCleanup({
+          index: nextIndex,
+          records: closedRecords,
+          run: {
+            id: runId,
+            startedAt,
+            trigger,
+            strategyId: strategy.id,
+            browserSessionId,
+            drafts: records,
+          },
         });
       } catch {
         await this.deps.repo.setHistoryIndex(previousIndex).catch(() => undefined);
@@ -380,52 +400,11 @@ export class TabDormancyService {
         await this.deps.repo.clearCleanupRun().catch(() => undefined);
         throw new AppError('STORAGE_FAILED', t('errors.storageFailedHistory'));
       }
+      this.historyRevision += 1;
+      const historyRevisionAtStart = this.historyRevision;
+      const settingsRevisionAtStart = this.settingsRevision;
 
-      const recordByTab = new Map<number, ClosedTabRecord>();
-      plan.matched.forEach((tab, index) => {
-        const record = records[index];
-        if (record) recordByTab.set(tab.tabId, record);
-      });
-
-      const successes: ClosedTabRecord[] = [];
-      const failedRecords: ClosedTabRecord[] = [];
-      const failures: CleanupResult['failures'] = [];
-
-      await runWithConcurrency(plan.matched, LIMITS.cleanupConcurrency, async (planned) => {
-        const record = recordByTab.get(planned.tabId);
-        if (!record) return;
-        const current = await this.deps.browser.getTab(planned.tabId);
-        if (current && !revalidatePlannedTab(planned, current)) {
-          failures.push({ tabId: planned.tabId, title: planned.title, reason: 'tab-changed' });
-          failedRecords.push(record);
-          return;
-        }
-        try {
-          if (current) await this.deps.browser.removeTab(planned.tabId);
-          successes.push({ ...record, status: 'closed' });
-        } catch (error) {
-          if (isNoSuchTabError(error)) {
-            successes.push({ ...record, status: 'closed' });
-          } else {
-            failures.push({
-              tabId: planned.tabId,
-              title: planned.title,
-              reason: error instanceof Error ? error.message : 'unknown',
-            });
-            failedRecords.push(record);
-          }
-        }
-      });
-
-      const successIds = new Set(successes.map((record) => record.id));
-      const failedIds = new Set(failedRecords.map((record) => record.id));
-      const index = await this.deps.repo.getHistoryIndex();
-      const updated = index
-        .filter((item) => !failedIds.has(item.id))
-        .map((item) => (successIds.has(item.id) ? { ...item, status: 'closed' as const } : item));
-      await this.deps.repo.setHistoryIndex(updated);
-      await this.deps.repo.setHistoryRecords(successes);
-      await this.deps.repo.deleteHistoryRecords([...failedIds]);
+      const { successes, failedRecords, failures } = await closePlannedTabs(plan, records, this.deps.browser);
 
       const skipped = failures.filter((failure) => failure.reason === 'tab-changed').length;
       const failed = failures.length - skipped;
@@ -439,7 +418,7 @@ export class TabDormancyService {
         recordIds: successes.map((record) => record.id),
         failures,
       };
-      await this.deps.repo.setLastCleanup({
+      const lastCleanup = {
         at: startedAt,
         trigger,
         closed: result.closed,
@@ -447,13 +426,58 @@ export class TabDormancyService {
         skipped: result.skipped,
         durationMs: result.durationMs,
         recordIds: result.recordIds,
+      };
+      const canFinalizeInBackground =
+        failures.length === 0 &&
+        successes.length === records.length &&
+        !optimisticPruned &&
+        this.historyRevision === historyRevisionAtStart &&
+        this.settingsRevision === settingsRevisionAtStart;
+      if (canFinalizeInBackground) {
+        this.cleanupFinalize = new Promise<void>((resolve) => {
+          setTimeout(() => {
+            void this.deps.repo
+              .completeCleanup(lastCleanup)
+              .catch((error) => {
+                console.error('[tab-dormancy]', error);
+              })
+              .finally(resolve);
+          }, 0);
+        });
+        backgroundFinalize = true;
+        return result;
+      }
+
+      const successIds = new Set(successes.map((record) => record.id));
+      const failedIds = new Set(failedRecords.map((record) => record.id));
+      const historyChanged = this.historyRevision !== historyRevisionAtStart;
+      const settingsChanged = this.settingsRevision !== settingsRevisionAtStart;
+      let index = nextIndex;
+      let latestSettings = settings;
+      if (historyChanged || settingsChanged) {
+        [index, latestSettings] = await Promise.all([this.deps.repo.getHistoryIndex(), this.deps.repo.getSettings()]);
+      }
+      const updated = index
+        .filter((item) => !failedIds.has(item.id))
+        .map((item) => (successIds.has(item.id) ? { ...item, status: 'closed' as const } : item));
+      const { kept, removedIds } = selectExpired(
+        updated,
+        this.deps.now(),
+        latestSettings.historyRetentionDays,
+        latestSettings.historyMaxRecords,
+      );
+      const prunedIds = new Set(removedIds);
+      await this.deps.repo.finishCleanup({
+        index: kept,
+        records: successes.filter((record) => !prunedIds.has(record.id)),
+        removedRecordIds: [...new Set([...failedIds, ...removedIds])],
+        lastCleanup,
       });
-      await this.deps.repo.clearCleanupRun();
-      await this.pruneHistory();
+      this.historyRevision += 1;
       return result;
     } finally {
       this.running = false;
-      await this.releaseLock(runId);
+      if (lockAcquired && !backgroundFinalize) await this.deps.repo.clearCleanupLock();
     }
   }
 
@@ -468,6 +492,7 @@ export class TabDormancyService {
       await this.deps.repo.deleteHistoryRecords([...ids]);
       await this.deps.repo.setHistoryIndex(index.filter((item) => !ids.has(item.id)));
       await this.deps.repo.clearCleanupRun();
+      this.historyRevision += 1;
       return;
     }
 
@@ -482,11 +507,14 @@ export class TabDormancyService {
       else closed.add(draft.id);
     }
 
-    await this.deps.repo.deleteHistoryRecords([...removed]);
+    const indexIds = new Set(index.map((item) => item.id));
+    const closedDrafts = run.drafts.filter((draft) => closed.has(draft.id) && indexIds.has(draft.id));
+    const orphanIds = run.drafts
+      .filter((draft) => closed.has(draft.id) && !indexIds.has(draft.id))
+      .map((draft) => draft.id);
+    await this.deps.repo.deleteHistoryRecords([...removed, ...orphanIds]);
     await this.deps.repo.setHistoryRecords(
-      run.drafts
-        .filter((draft) => closed.has(draft.id))
-        .map((draft) => ({ ...draft, status: 'closed' as const, recovered: true })),
+      closedDrafts.map((draft) => ({ ...draft, status: 'closed' as const, recovered: true })),
     );
     await this.deps.repo.setHistoryIndex(
       index
@@ -494,6 +522,7 @@ export class TabDormancyService {
         .map((item) => (closed.has(item.id) ? { ...item, status: 'closed' as const } : item)),
     );
     await this.deps.repo.clearCleanupRun();
+    this.historyRevision += 1;
   }
 
   async pruneHistory(): Promise<void> {
@@ -511,6 +540,7 @@ export class TabDormancyService {
     if (removedIds.length === 0) return;
     await this.deps.repo.deleteHistoryRecords(removedIds);
     await this.deps.repo.setHistoryIndex(kept);
+    this.historyRevision += 1;
   }
 
   async queryHistory(query: HistoryQuery): Promise<HistoryQueryResult> {
@@ -554,6 +584,7 @@ export class TabDormancyService {
 
   async restoreHistory(ids: string[], options: RestoreOptions): Promise<RestoreResult> {
     await this.bootstrap();
+    if (this.cleanupFinalize) await this.cleanupFinalize;
     const records = await this.deps.repo.getHistoryRecords(ids);
     if (records.length === 0) return { restored: 0, failed: [] };
 
@@ -630,22 +661,27 @@ export class TabDormancyService {
     await this.deps.repo.setHistoryRecords(
       records.filter((item) => restored.has(item.id)).map((item) => ({ ...item, restoredAt: this.deps.now() })),
     );
+    this.historyRevision += 1;
     return { restored: restoredIds.length, failed };
   }
 
   async deleteHistory(ids: string[]): Promise<void> {
     await this.bootstrap();
+    if (this.cleanupFinalize) await this.cleanupFinalize;
     const index = await this.deps.repo.getHistoryIndex();
     const set = new Set(ids);
     await this.deps.repo.deleteHistoryRecords(ids);
     await this.deps.repo.setHistoryIndex(index.filter((item) => !set.has(item.id)));
+    this.historyRevision += 1;
   }
 
   async clearHistory(): Promise<void> {
     await this.bootstrap();
+    if (this.cleanupFinalize) await this.cleanupFinalize;
     const index = await this.deps.repo.getHistoryIndex();
     await this.deps.repo.deleteHistoryRecords(index.map((item) => item.id));
     await this.deps.repo.setHistoryIndex([]);
+    this.historyRevision += 1;
   }
 
   private async restoreOne(
@@ -681,19 +717,13 @@ export class TabDormancyService {
     return true;
   }
 
-  private async releaseLock(runId: string): Promise<void> {
-    const existing = await this.deps.repo.getCleanupLock();
-    if (existing?.runId === runId) await this.deps.repo.clearCleanupLock();
-  }
-
   protected async activeStrategy(): Promise<{
     settings: Settings;
     strategies: Strategy[];
     active: Strategy;
     caps: Capabilities;
   }> {
-    const settings = await this.deps.repo.getSettings();
-    const strategies = await this.deps.repo.getStrategies();
+    const [settings, strategies] = await Promise.all([this.deps.repo.getSettings(), this.deps.repo.getStrategies()]);
     const active = requireStrategy(strategies, settings.activeStrategyId);
     const caps = await this.getCapabilities();
     return { settings, strategies, active, caps };
@@ -708,6 +738,7 @@ export class TabDormancyService {
 
   async getState(): Promise<StateSnapshot> {
     await this.bootstrap();
+    if (this.cleanupFinalize) await this.cleanupFinalize;
     const { active, caps, settings, strategies } = await this.activeStrategy();
     const warnings: string[] = [];
     const missing = unsupportedFacts(active.expression, caps);
@@ -894,6 +925,7 @@ export class TabDormancyService {
           .slice(0, LIMITS.maxQuickStrategies),
       };
       await this.deps.repo.setConfig(nextSettings, strategies);
+      this.settingsRevision += 1;
       this.applyLocale(nextSettings.language);
       await this.deps.browser.setIdleDetectionInterval(nextSettings.idleThresholdMinutes * 60);
       if (!nextSettings.lockCleanupEnabled) await this.deps.browser.clearAlarm(ALARM_LOCKED);
@@ -965,6 +997,7 @@ export class TabDormancyService {
         throw new AppError('INVALID_SETTINGS', t('errors.invalidQuickLimit'));
       }
       await this.deps.repo.setSettings(next);
+      this.settingsRevision += 1;
       this.applyLocale(next.language);
       await this.deps.browser.setIdleDetectionInterval(next.idleThresholdMinutes * 60);
       if (!next.lockCleanupEnabled) await this.deps.browser.clearAlarm(ALARM_LOCKED);
@@ -1001,6 +1034,131 @@ export class TabDormancyService {
       await this.deps.browser.clearAlarm(ALARM_LOCKED);
     }
   }
+}
+
+type PlannedClose = {
+  index: number;
+  planned: PlannedTab;
+  record: ClosedTabRecord;
+};
+
+type PlannedCloseOutcome =
+  | { status: 'closed'; record: ClosedTabRecord }
+  | { status: 'failed'; record: ClosedTabRecord; failure: CleanupResult['failures'][number] };
+
+async function closePlannedTabs(
+  plan: CleanupPlan,
+  records: ClosedTabRecord[],
+  browser: Browser,
+): Promise<{
+  successes: ClosedTabRecord[];
+  failedRecords: ClosedTabRecord[];
+  failures: CleanupResult['failures'];
+}> {
+  const candidates: PlannedClose[] = [];
+  plan.matched.forEach((planned, index) => {
+    const record = records[index];
+    if (record) candidates.push({ index, planned, record });
+  });
+  const outcomes: Array<PlannedCloseOutcome | undefined> = plan.matched.map(() => undefined);
+  const markClosed = (candidate: PlannedClose): void => {
+    outcomes[candidate.index] = { status: 'closed', record: { ...candidate.record, status: 'closed' } };
+  };
+  const markFailed = (candidate: PlannedClose, reason: string): void => {
+    outcomes[candidate.index] = {
+      status: 'failed',
+      record: candidate.record,
+      failure: { tabId: candidate.planned.tabId, title: candidate.planned.title, reason },
+    };
+  };
+
+  let pending = candidates;
+  let snapshot: chrome.tabs.Tab[] | null = null;
+  try {
+    snapshot = await browser.queryTabs();
+  } catch {
+    snapshot = null;
+  }
+
+  if (snapshot) {
+    const currentById = new Map<number, chrome.tabs.Tab>();
+    for (const tab of snapshot) {
+      if (typeof tab.id === 'number') currentById.set(tab.id, tab);
+    }
+    const valid: PlannedClose[] = [];
+    for (const candidate of candidates) {
+      const current = currentById.get(candidate.planned.tabId);
+      if (!current) markClosed(candidate);
+      else if (!revalidatePlannedTab(candidate.planned, current)) markFailed(candidate, 'tab-changed');
+      else valid.push(candidate);
+    }
+    pending = valid;
+
+    for (let attempt = 0; attempt < 2 && pending.length > 0; attempt += 1) {
+      const batch = pending;
+      try {
+        await browser.removeTabs(batch.map((candidate) => candidate.planned.tabId));
+        for (const candidate of batch) markClosed(candidate);
+        pending = [];
+        break;
+      } catch {
+        let currentTabs: chrome.tabs.Tab[] | null = null;
+        try {
+          currentTabs = await browser.queryTabs();
+        } catch {
+          currentTabs = null;
+        }
+        if (!currentTabs) break;
+        const afterFailure = new Map<number, chrome.tabs.Tab>();
+        for (const tab of currentTabs) {
+          if (typeof tab.id === 'number') afterFailure.set(tab.id, tab);
+        }
+        const next: PlannedClose[] = [];
+        for (const candidate of batch) {
+          const current = afterFailure.get(candidate.planned.tabId);
+          if (!current) markClosed(candidate);
+          else if (!revalidatePlannedTab(candidate.planned, current)) markFailed(candidate, 'tab-changed');
+          else next.push(candidate);
+        }
+        if (next.length >= batch.length) {
+          pending = next;
+          break;
+        }
+        pending = next;
+      }
+    }
+  }
+
+  if (pending.length > 0) {
+    await runWithConcurrency(pending, LIMITS.cleanupConcurrency, async (candidate) => {
+      const current = await browser.getTab(candidate.planned.tabId);
+      if (current && !revalidatePlannedTab(candidate.planned, current)) {
+        markFailed(candidate, 'tab-changed');
+        return;
+      }
+      try {
+        if (current) await browser.removeTab(candidate.planned.tabId);
+        markClosed(candidate);
+      } catch (error) {
+        if (isNoSuchTabError(error)) markClosed(candidate);
+        else markFailed(candidate, error instanceof Error ? error.message : 'unknown');
+      }
+    });
+  }
+
+  const successes: ClosedTabRecord[] = [];
+  const failedRecords: ClosedTabRecord[] = [];
+  const failures: CleanupResult['failures'] = [];
+  for (const outcome of outcomes) {
+    if (!outcome) continue;
+    if (outcome.status === 'closed') {
+      successes.push(outcome.record);
+    } else {
+      failedRecords.push(outcome.record);
+      failures.push(outcome.failure);
+    }
+  }
+  return { successes, failedRecords, failures };
 }
 
 function cleanupPreview(plan: CleanupPlan, strategy: Pick<Strategy, 'id' | 'name'>): CleanupPreview {

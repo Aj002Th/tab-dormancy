@@ -220,6 +220,70 @@ describe('Repo', () => {
     expect(await store.getBrowserSessionId()).toBe('browser-1');
   });
 
+  it('batches beginning and finishing a cleanup', async () => {
+    const { repo: store } = repo();
+    const run = {
+      id: 'run',
+      startedAt: now,
+      trigger: 'idle' as const,
+      strategyId: strategy.id,
+      browserSessionId: 's1',
+      drafts: [record],
+    };
+    await store.beginCleanup({ index: [summary], records: [record], run });
+    expect(await store.getHistoryIndex()).toEqual([summary]);
+    expect(await store.getHistoryRecords(['r1'])).toEqual([record]);
+    expect(await store.getCleanupRun()).toEqual(run);
+
+    const lastCleanup = {
+      at: now,
+      trigger: 'idle' as const,
+      closed: 0,
+      failed: 0,
+      skipped: 0,
+      durationMs: 1,
+      recordIds: [],
+    };
+    await store.finishCleanup({
+      index: [],
+      records: [],
+      removedRecordIds: ['r1'],
+      lastCleanup,
+    });
+    expect(await store.getHistoryIndex()).toEqual([]);
+    expect(await store.getHistoryRecords(['r1'])).toEqual([]);
+    expect(await store.getCleanupRun()).toBeNull();
+    expect(await store.getLastCleanup()).toEqual(lastCleanup);
+  });
+
+  it('completes a cleanup by recording the result and clearing run and lock', async () => {
+    const { repo: store } = repo();
+    await store.setCleanupLock({ runId: 'run', startedAt: now });
+    await store.setCleanupRun({
+      id: 'run',
+      startedAt: now,
+      trigger: 'manual',
+      strategyId: strategy.id,
+      browserSessionId: 's1',
+      drafts: [record],
+    });
+    const lastCleanup = {
+      at: now,
+      trigger: 'manual' as const,
+      closed: 1,
+      failed: 0,
+      skipped: 0,
+      durationMs: 2,
+      recordIds: ['r1'],
+    };
+
+    await store.completeCleanup(lastCleanup);
+
+    expect(await store.getLastCleanup()).toEqual(lastCleanup);
+    expect(await store.getCleanupRun()).toBeNull();
+    expect(await store.getCleanupLock()).toBeNull();
+  });
+
   it('deletes history items and their index entries', async () => {
     const { repo: store } = repo();
     await store.setHistoryIndex([summary]);

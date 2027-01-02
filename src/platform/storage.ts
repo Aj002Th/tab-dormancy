@@ -89,6 +89,37 @@ export class Repo {
     await this.local.set({ [STORAGE_KEYS.historyIndex]: index });
   }
 
+  async beginCleanup(input: { index: ClosedTabSummary[]; records: ClosedTabRecord[]; run: CleanupRun }): Promise<void> {
+    const items: Record<string, unknown> = {
+      [STORAGE_KEYS.historyIndex]: input.index,
+      [STORAGE_KEYS.cleanupRun]: input.run,
+    };
+    for (const record of input.records) items[`${STORAGE_KEYS.historyItemPrefix}${record.id}`] = record;
+    await this.local.set(items);
+  }
+
+  async finishCleanup(input: {
+    index: ClosedTabSummary[];
+    records: ClosedTabRecord[];
+    removedRecordIds: string[];
+    lastCleanup: LastCleanup;
+  }): Promise<void> {
+    const items: Record<string, unknown> = {
+      [STORAGE_KEYS.historyIndex]: input.index,
+      [STORAGE_KEYS.lastCleanup]: input.lastCleanup,
+    };
+    for (const record of input.records) items[`${STORAGE_KEYS.historyItemPrefix}${record.id}`] = record;
+    await this.local.set(items);
+    const removeKeys = new Set(input.removedRecordIds.map((id) => `${STORAGE_KEYS.historyItemPrefix}${id}`));
+    removeKeys.add(STORAGE_KEYS.cleanupRun);
+    await this.local.remove([...removeKeys]);
+  }
+
+  async completeCleanup(lastCleanup: LastCleanup): Promise<void> {
+    await this.local.set({ [STORAGE_KEYS.lastCleanup]: lastCleanup });
+    await this.local.remove([STORAGE_KEYS.cleanupRun, STORAGE_KEYS.cleanupLock]);
+  }
+
   async getHistoryRecords(ids: string[]): Promise<ClosedTabRecord[]> {
     if (ids.length === 0) return [];
     const keys = ids.map((id) => `${STORAGE_KEYS.historyItemPrefix}${id}`);
