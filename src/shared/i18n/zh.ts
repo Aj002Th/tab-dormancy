@@ -86,7 +86,6 @@ export const zh = {
   'errors.configTooMany': '配置中的策略数量过多',
   'warnings.unsupportedFactsPaused': '当前浏览器不支持策略中的事实：{facts}；自动清理已暂停。',
   'warnings.previewRequired': '该策略尚未预览，自动清理不会执行。',
-  // --- facts ---
   'facts.lastActiveMinutes.label': '距最后访问',
   'facts.lastActiveMinutes.description': '标签最后一次被访问到现在的分钟数；无法获取时不命中。',
   'facts.totalTabCount.label': '总标签数',
@@ -125,7 +124,6 @@ export const zh = {
   'facts.title.description': '标签标题。',
   'facts.groupTitle.label': '标签组名称',
   'facts.groupTitle.description': '标签所在组的名称；未分组时为空字符串。',
-  // --- operators ---
   'operators.gt': '大于',
   'operators.gte': '大于等于',
   'operators.lt': '小于',
@@ -140,7 +138,6 @@ export const zh = {
   'operators.matchesDomain': '匹配域名',
   'operators.inDomainList': '在域名列表中',
   'operators.matchesGlob': '匹配通配符',
-  // --- validation ---
   'validation.BAD_NODE': '规则表达式格式无效',
   'validation.BAD_ID': '节点缺少 ID',
   'validation.DUPLICATE_ID': '节点 ID 重复：{id}',
@@ -157,11 +154,9 @@ export const zh = {
   'validation.BAD_VALUE_DOMAIN_INVALID': '域名列表包含无效域名',
   'validation.BAD_VALUE_TEXT': '文本长度不能超过 {max}',
   'validation.BAD_NAME': '策略名称需为 1–{max} 个字符',
-  // --- presets ---
   'preset.mild': '温和',
   'preset.standard': '标准',
   'preset.aggressive': '激进',
-  // --- strategies ---
   'strategies.title': '策略',
   'strategies.subtitle': '点击左侧策略卡片查看和编辑规则；内置策略不可修改，自定义策略必须先预览才能启用自动清理。',
   'strategies.create': '新建策略',
@@ -198,7 +193,6 @@ export const zh = {
   'strategies.discardConfirm': '放弃未保存的策略更改？',
   'strategies.leaveConfirm': '策略有未保存的更改，离开将丢弃。确定离开？',
   'strategies.deleteConfirm': ({ name }: MessageParams) => `删除策略「${name}」？此操作无法撤销。`,
-  // --- editor ---
   'editor.groupType': '规则组类型',
   'editor.matchAll': '全部满足 (AND)',
   'editor.matchAny': '任一满足 (OR)',
@@ -222,7 +216,6 @@ export const zh = {
   'editor.globHint': '支持 *（任意长度）和 ?（单个字符）；需匹配整串，不是正则',
   'editor.text': '文本',
   'editor.delete': '删除',
-  // --- summary ---
   'summary.not': ({ value }: MessageParams) => `非（${value}）`,
   'summary.and': ' 且 ',
   'summary.or': ' 或 ',
@@ -251,7 +244,6 @@ export const zh = {
   'summary.boolean.groupCollapsed': '折叠组',
   'summary.boolean.windowFocused': '窗口聚焦',
   'summary.boolean.onlyTabInWindow': '窗口唯一',
-  // --- settings ---
   'settings.title': '设置',
   'settings.subtitle': '使用浏览器原生能力；云同步默认开启、可随时关闭，只通过浏览器账号进行，不采集使用数据。',
   'settings.loading': '正在加载设置…',
@@ -336,7 +328,6 @@ export const zh = {
   'settings.syncErrorItemTooLarge': '单条配置超过浏览器同步上限（8 KB），已暂停同步。请精简对应策略或保护名单。',
   'settings.syncErrorRateLimited': '浏览器暂时限制了同步写入，稍后会自动重试。',
   'settings.syncErrorFailed': '同步失败，稍后会自动重试。',
-  // --- diagnostics ---
   'diagnostics.title': '诊断',
   'diagnostics.subtitle': '只读信息，用于判断规则能否在当前浏览器中执行。',
   'diagnostics.refresh': '刷新',
@@ -358,7 +349,6 @@ export const zh = {
   'diagnostics.installType.admin': '策略安装',
   'diagnostics.installType.other': '其他',
   'diagnostics.installType.unknown': '未知',
-  // --- capabilities ---
   'capabilities.lastAccessed.label': '最后访问时间',
   'capabilities.lastAccessed.available': '“距最后访问”规则依赖此能力。',
   'capabilities.lastAccessed.unavailable': '用到“距最后访问”的规则会自动暂停。',
@@ -373,7 +363,6 @@ export const zh = {
   'capabilities.sessions.label': '会话恢复',
   'capabilities.sessions.available': '恢复标签时用于还原页面状态。',
   'capabilities.sessions.unavailable': '恢复标签时只能重新打开网址，无法还原页面状态。',
-  // --- popup ---
   'popup.openDashboard': '打开控制台',
   'popup.readingStrategy': '正在读取策略',
   'popup.lastCleanup': ({ time, count }: MessageParams) => `上次清理：${time}，关闭 ${count} 个`,
@@ -408,7 +397,6 @@ export const zh = {
   'popup.quickUnsupported': '当前浏览器不支持此策略',
   'popup.quickAria': '用「{name}」清理 {count} 个标签',
   'popup.quickDone': '已用「{name}」关闭 {count} 个标签',
-  // --- tabs ---
   'tabs.title': '标签页',
   'tabs.activeStrategy': '当前策略：',
   'tabs.description': '预览当前策略会关闭哪些标签；绿色“命中”标记表示将被关闭。',
@@ -439,7 +427,6 @@ export const zh = {
   'tabs.clearFilters': '清除筛选',
   'tabs.actual': '实际',
   'tabs.expected': '期望',
-  // --- history ---
   'history.title': '关闭历史',
   'history.retention': ({ days, max }: MessageParams) =>
     `当前保留最近 ${days} 天内的记录，最多 ${max} 条；超出后删除最旧记录。`,
@@ -482,11 +469,9 @@ export const zh = {
   'history.restoredOnly': ({ restored }: MessageParams) => `已恢复 ${restored} 个标签`,
   'history.deleteConfirm': ({ count }: MessageParams) => `删除 ${count} 条历史记录？`,
   'history.clearConfirm': '清空全部关闭历史？此操作不可撤销。',
-  // --- windows ---
   'window.current': '当前窗口',
   'window.other': ({ index }: MessageParams) => `其他窗口 ${index}`,
   'window.number': ({ id }: MessageParams) => `窗口 ${id}`,
-  // --- trace ---
   'trace.unknown': '未知',
   'trace.notSet': '未设置',
   'trace.minutes': ({ value, relative }: MessageParams) => `${value} 分钟（${relative}）`,

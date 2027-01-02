@@ -88,7 +88,6 @@ export const en: Record<MessageKey, Message> = {
   'warnings.unsupportedFactsPaused':
     'This browser does not support facts used by the strategy: {facts}. Automatic cleanup is paused.',
   'warnings.previewRequired': 'This strategy has not been previewed, so automatic cleanup will not run.',
-  // --- facts ---
   'facts.lastActiveMinutes.label': 'Time since last visit',
   'facts.lastActiveMinutes.description': 'Minutes since the tab was last visited; does not match when unavailable.',
   'facts.totalTabCount.label': 'Total tab count',
@@ -128,7 +127,6 @@ export const en: Record<MessageKey, Message> = {
   'facts.title.description': 'The tab title.',
   'facts.groupTitle.label': 'Tab group name',
   'facts.groupTitle.description': "The name of the tab's group; empty when ungrouped.",
-  // --- operators ---
   'operators.gt': 'is greater than',
   'operators.gte': 'is at least',
   'operators.lt': 'is less than',
@@ -143,7 +141,6 @@ export const en: Record<MessageKey, Message> = {
   'operators.matchesDomain': 'matches domain',
   'operators.inDomainList': 'is in the domain list',
   'operators.matchesGlob': 'matches pattern',
-  // --- validation ---
   'validation.BAD_NODE': 'Invalid rule expression format',
   'validation.BAD_ID': 'Node is missing an ID',
   'validation.DUPLICATE_ID': 'Duplicate node ID: {id}',
@@ -160,11 +157,9 @@ export const en: Record<MessageKey, Message> = {
   'validation.BAD_VALUE_DOMAIN_INVALID': 'The domain list contains an invalid domain',
   'validation.BAD_VALUE_TEXT': 'Text cannot be longer than {max} characters',
   'validation.BAD_NAME': 'Strategy names must be 1–{max} characters',
-  // --- presets ---
   'preset.mild': 'Mild',
   'preset.standard': 'Standard',
   'preset.aggressive': 'Aggressive',
-  // --- strategies ---
   'strategies.title': 'Strategies',
   'strategies.subtitle':
     'Select a strategy on the left to view and edit its rules. Built-in strategies are read-only; custom strategies must be previewed before automatic cleanup can use them.',
@@ -202,7 +197,6 @@ export const en: Record<MessageKey, Message> = {
   'strategies.discardConfirm': 'Discard unsaved strategy changes?',
   'strategies.leaveConfirm': 'You have unsaved strategy changes. Leaving will discard them. Leave anyway?',
   'strategies.deleteConfirm': ({ name }) => `Delete strategy “${name}”? This cannot be undone.`,
-  // --- editor ---
   'editor.groupType': 'Rule group type',
   'editor.matchAll': 'Match all (AND)',
   'editor.matchAny': 'Match any (OR)',
@@ -226,7 +220,6 @@ export const en: Record<MessageKey, Message> = {
   'editor.globHint': '* for any text, ? for one character. The whole value must match. Not a regex.',
   'editor.text': 'Text',
   'editor.delete': 'Delete',
-  // --- summary ---
   'summary.not': ({ value }) => `Not (${value})`,
   'summary.and': ' and ',
   'summary.or': ' or ',
@@ -255,7 +248,6 @@ export const en: Record<MessageKey, Message> = {
   'summary.boolean.groupCollapsed': 'Collapsed group',
   'summary.boolean.windowFocused': 'Window focused',
   'summary.boolean.onlyTabInWindow': 'Only tab',
-  // --- settings ---
   'settings.title': 'Settings',
   'settings.subtitle':
     'Uses native browser APIs. Cloud sync is on by default and can be turned off; it goes only through your browser account. No usage data is collected.',
@@ -347,7 +339,6 @@ export const en: Record<MessageKey, Message> = {
     'One item exceeds the browser per-item sync limit (8 KB). Sync is paused; trim that strategy or protection list.',
   'settings.syncErrorRateLimited': 'The browser temporarily limited sync writes. It will retry automatically.',
   'settings.syncErrorFailed': 'Sync failed. It will retry automatically.',
-  // --- diagnostics ---
   'diagnostics.title': 'Diagnostics',
   'diagnostics.subtitle': 'Read-only information about whether rules can run in this browser.',
   'diagnostics.refresh': 'Refresh',
@@ -370,7 +361,6 @@ export const en: Record<MessageKey, Message> = {
   'diagnostics.installType.admin': 'Managed by policy',
   'diagnostics.installType.other': 'Other',
   'diagnostics.installType.unknown': 'Unknown',
-  // --- capabilities ---
   'capabilities.lastAccessed.label': 'Last visit time',
   'capabilities.lastAccessed.available': 'Rules based on time since last visit depend on it.',
   'capabilities.lastAccessed.unavailable': 'Rules using time since last visit are paused.',
@@ -385,7 +375,6 @@ export const en: Record<MessageKey, Message> = {
   'capabilities.sessions.label': 'Session restore',
   'capabilities.sessions.available': 'Used to restore page state when reopening tabs.',
   'capabilities.sessions.unavailable': 'Restored tabs only reopen the URL; page state cannot be restored.',
-  // --- popup ---
   'popup.openDashboard': 'Open dashboard',
   'popup.readingStrategy': 'Loading strategy',
   'popup.lastCleanup': ({ time, count }) => `Last cleanup: ${time}; ${count} closed`,
@@ -425,7 +414,6 @@ export const en: Record<MessageKey, Message> = {
   'popup.quickUnsupported': 'This strategy needs a newer browser',
   'popup.quickAria': 'Clean {count} tabs with "{name}"',
   'popup.quickDone': 'Closed {count} tabs with "{name}"',
-  // --- tabs ---
   'tabs.title': 'Tabs',
   'tabs.activeStrategy': 'Active strategy:',
   'tabs.description': 'Preview which tabs the active strategy will close. Green “Match” badges are marked for closing.',
@@ -460,7 +448,6 @@ export const en: Record<MessageKey, Message> = {
   'tabs.clearFilters': 'Clear filters',
   'tabs.actual': 'Actual',
   'tabs.expected': 'Expected',
-  // --- history ---
   'history.title': 'Closed history',
   'history.retention': ({ days, max }) =>
     `Keeping records from the last ${days} ${Number(days) === 1 ? 'day' : 'days'}, up to ${max}. Oldest records are deleted first.`,
@@ -504,11 +491,9 @@ export const en: Record<MessageKey, Message> = {
   'history.restoredOnly': ({ restored }) => `Restored ${restored} ${Number(restored) === 1 ? 'tab' : 'tabs'}`,
   'history.deleteConfirm': ({ count }) => `Delete ${count} history ${Number(count) === 1 ? 'record' : 'records'}?`,
   'history.clearConfirm': 'Clear all closed history? This cannot be undone.',
-  // --- windows ---
   'window.current': 'Current window',
   'window.other': ({ index }) => `Other window ${index}`,
   'window.number': ({ id }) => `Window ${id}`,
-  // --- trace ---
   'trace.unknown': 'Unknown',
   'trace.notSet': 'Not set',
   'trace.minutes': ({ value, relative }) => `${value} min (${relative})`,

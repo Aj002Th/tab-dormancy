@@ -674,9 +674,7 @@ export class TabDormancyService {
       try {
         const session = await this.deps.browser.restoreSession(record.sessionId);
         if (session.tab) return session.tab;
-      } catch {
-        // fall through to normal tab creation
-      }
+      } catch {}
     }
     return this.deps.browser.createTab({
       url: record.url,
