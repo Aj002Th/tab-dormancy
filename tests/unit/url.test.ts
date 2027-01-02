@@ -6,6 +6,7 @@ import {
   isLocalFileUrl,
   isNewTabUrl,
   normalizeDomain,
+  urlFacts,
 } from '../../src/shared/url';
 
 describe('url helpers', () => {
@@ -49,5 +50,22 @@ describe('url helpers', () => {
     expect(globMatches('https://a.com/x', 'https://?.com/*')).toBe(true);
     expect(globMatches('https://a.com/x', 'https://b.com/*')).toBe(false);
     expect(globMatches('a.b', 'a.b')).toBe(true);
+  });
+
+  it('derives domain, new tab and local file facts from one parse', () => {
+    expect(urlFacts('https://Mail.Example.com/a')).toEqual({
+      domain: 'mail.example.com',
+      newTabPage: false,
+      localFilePage: false,
+    });
+    expect(urlFacts('chrome://newtab/')).toEqual({ domain: 'newtab', newTabPage: true, localFilePage: false });
+    expect(urlFacts('edge://newtab')).toEqual({ domain: 'newtab', newTabPage: true, localFilePage: false });
+    expect(urlFacts('chrome-search://local-ntp/local-ntp.html')).toEqual({
+      domain: 'local-ntp',
+      newTabPage: true,
+      localFilePage: false,
+    });
+    expect(urlFacts('file:///tmp/report.html')).toEqual({ domain: '', newTabPage: false, localFilePage: true });
+    expect(urlFacts('not a url')).toEqual({ domain: '', newTabPage: false, localFilePage: false });
   });
 });

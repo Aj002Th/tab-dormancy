@@ -1,6 +1,6 @@
 import { TAB_GROUP_ID_NONE } from '../shared/constants';
 import type { TabFacts } from '../shared/types';
-import { domainOf, isLocalFileUrl, isNewTabUrl } from '../shared/url';
+import { urlFacts } from '../shared/url';
 
 export type FactsInput = {
   tabs: chrome.tabs.Tab[];
@@ -38,6 +38,7 @@ export function buildFacts(input: FactsInput): Map<number, TabFacts> {
     const windowId = tab.windowId;
     const window = windows.get(windowId);
     const url = tab.url ?? tab.pendingUrl ?? '';
+    const parsedUrl = urlFacts(url);
     const group = tab.groupId !== TAB_GROUP_ID_NONE ? groups.get(tab.groupId) : undefined;
     const lastAccessed = tab.lastAccessed;
     const lastActiveMinutes =
@@ -50,7 +51,7 @@ export function buildFacts(input: FactsInput): Map<number, TabFacts> {
       windowId,
       url,
       title: tab.title ?? '',
-      domain: domainOf(url),
+      domain: parsedUrl.domain,
       lastActiveMinutes,
       totalTabCount: tabs.length,
       windowTabCount: counts.get(windowId) ?? 0,
@@ -64,8 +65,8 @@ export function buildFacts(input: FactsInput): Map<number, TabFacts> {
       groupCollapsed: group?.collapsed === true,
       windowFocused: window?.focused === true,
       onlyTabInWindow: (counts.get(windowId) ?? 0) === 1,
-      newTabPage: isNewTabUrl(url),
-      localFilePage: isLocalFileUrl(url),
+      newTabPage: parsedUrl.newTabPage,
+      localFilePage: parsedUrl.localFilePage,
       groupTitle: group?.title ?? '',
     });
   }
