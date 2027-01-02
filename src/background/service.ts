@@ -21,6 +21,7 @@ import { compileProtection, isValidProtectedPattern, normalizeProtectedPatterns 
 import { isTheme } from '../shared/theme';
 import type {
   Capabilities,
+  CleanupPlan,
   CleanupPreview,
   CleanupResult,
   ClosedTabRecord,
@@ -205,16 +206,7 @@ export class TabDormancyService {
       now: this.deps.now(),
       protectedPatterns: settings.protectedPatterns,
     });
-    return {
-      matched: plan.matched.length,
-      sample: plan.matched
-        .slice(0, 5)
-        .map((tab) => ({ tabId: tab.tabId, title: tab.title, url: tab.url, trace: tab.trace })),
-      totalManagedTabs: plan.totalManagedTabs,
-      protectedSkipped: plan.protectedSkipped,
-      strategyId: active.id,
-      strategyName: active.name,
-    };
+    return cleanupPreview(plan, active);
   }
 
   async previewStrategy(strategy: Strategy): Promise<StrategyPreview> {
@@ -244,14 +236,7 @@ export class TabDormancyService {
       protectedPatterns: settings.protectedPatterns,
     });
     return {
-      matched: plan.matched.length,
-      sample: plan.matched
-        .slice(0, 5)
-        .map((tab) => ({ tabId: tab.tabId, title: tab.title, url: tab.url, trace: tab.trace })),
-      totalManagedTabs: plan.totalManagedTabs,
-      protectedSkipped: plan.protectedSkipped,
-      strategyId: strategy.id,
-      strategyName: strategy.name,
+      ...cleanupPreview(plan, strategy),
       signature: await signatureOf(strategy.expression),
     };
   }
@@ -1006,6 +991,19 @@ export class TabDormancyService {
       await this.deps.browser.clearAlarm(ALARM_LOCKED);
     }
   }
+}
+
+function cleanupPreview(plan: CleanupPlan, strategy: Pick<Strategy, 'id' | 'name'>): CleanupPreview {
+  return {
+    matched: plan.matched.length,
+    sample: plan.matched
+      .slice(0, 5)
+      .map((tab) => ({ tabId: tab.tabId, title: tab.title, url: tab.url, trace: tab.trace })),
+    totalManagedTabs: plan.totalManagedTabs,
+    protectedSkipped: plan.protectedSkipped,
+    strategyId: strategy.id,
+    strategyName: strategy.name,
+  };
 }
 
 function isNoSuchTabError(error: unknown): boolean {
