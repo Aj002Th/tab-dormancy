@@ -171,7 +171,7 @@ export class ConfigSync {
         this.meta = await this.createState(cloneSettings(DEFAULT_SETTINGS), {}, true, null, INITIAL_CLOCK_STATE);
         created = true;
       }
-      const changed = await this.observeLocalLocked();
+      const { changed } = await this.observeLocalLocked();
       if (changed || created) await this.saveMeta();
       if (this.meta.enabled) this.scheduleInternal(0);
     });
@@ -181,7 +181,7 @@ export class ConfigSync {
     return this.enqueue(async () => {
       await this.ensureLoaded();
       if (!this.meta) return;
-      const changed = await this.observeLocalLocked();
+      const { changed } = await this.observeLocalLocked();
       if (!changed) return;
       await this.saveMeta();
       if (this.meta.enabled) this.scheduleInternal(SYNC_DEBOUNCE_MS);
@@ -199,7 +199,7 @@ export class ConfigSync {
         failure = error;
       }
       if (this.meta) {
-        const changed = await this.observeLocalLocked();
+        const { changed } = await this.observeLocalLocked();
         if (changed) {
           await this.saveMeta();
           if (this.meta.enabled) this.scheduleInternal(SYNC_DEBOUNCE_MS);
@@ -230,7 +230,7 @@ export class ConfigSync {
       }
       this.meta.enabled = true;
       this.meta.lastError = null;
-      const changed = await this.observeLocalLocked();
+      const { changed } = await this.observeLocalLocked();
       if (changed) this.meta.pending = true;
       await this.saveMeta();
       this.syncing = true;
@@ -390,9 +390,9 @@ export class ConfigSync {
     return { settings, strategies, custom, builtinIds };
   }
 
-  private async observeLocalLocked(): Promise<boolean> {
-    if (!this.meta) return false;
-    const local = await this.readLocalConfig();
+  private async observeLocalLocked(provided?: LocalConfig): Promise<{ changed: boolean; local: LocalConfig }> {
+    const local = provided ?? (await this.readLocalConfig());
+    if (!this.meta) return { changed: false, local };
     let changed = false;
     for (const field of SYNC_SETTING_FIELDS) {
       if (!deepEqual(local.settings[field], this.meta.knownSettings[field])) {
@@ -419,7 +419,7 @@ export class ConfigSync {
     this.meta.knownSettings = cloneSettings(local.settings);
     this.meta.knownStrategies = currentFingerprints;
     if (changed) this.meta.pending = true;
-    return changed;
+    return { changed, local };
   }
 
   private tick(): Clock {
@@ -475,8 +475,7 @@ export class ConfigSync {
   private async syncNowLocked(): Promise<void> {
     const meta = this.meta;
     if (!meta || !meta.enabled) return;
-    await this.observeLocalLocked();
-    const local = await this.readLocalConfig();
+    const { local } = await this.observeLocalLocked();
     const nowMs = this.deps.now();
 
     let raw: Record<string, unknown>;
