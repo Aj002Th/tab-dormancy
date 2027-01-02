@@ -87,6 +87,6 @@ export const SETTINGS_RANGES = {
   idleThresholdMinutes: { min: 1, max: 1_440 },
   lockDelayMinutes: { min: 0, max: 1_440 },
   historyRetentionDays: { min: 1, max: 365 },
-  historyMaxRecords: { min: 1, max: 5_000 },
-  quickCleanupLimit: { min: 1, max: 8 },
+  historyMaxRecords: { min: 1, max: LIMITS.maxHistory },
+  quickCleanupLimit: { min: 1, max: LIMITS.maxQuickStrategies },
 } as const;
