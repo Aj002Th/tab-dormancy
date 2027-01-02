@@ -63,9 +63,9 @@ describe('popup protection feedback', () => {
       runtime: {
         getManifest: () => ({ version: '0.0.0-test' }),
         sendMessage: vi.fn(async (request: { type: string }) => {
-          if (request.type === 'state.get') return { ok: true, data: snapshot };
-          if (request.type === 'cleanup.preview') return { ok: true, data: preview };
-          if (request.type === 'quick.preview') return { ok: true, data: [] };
+          if (request.type === 'popup.load') {
+            return { ok: true, data: { snapshot, preview, quick: [] } };
+          }
           return { ok: false, error: 'NOT_FOUND', message: 'unknown' };
         }),
       },

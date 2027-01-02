@@ -64,4 +64,36 @@ describe('pending run convergence', () => {
     expect(index.map((item) => [item.id, item.status])).toEqual([['closed', 'closed']]);
     expect(await repo.getCleanupRun()).toBeNull();
   });
+
+  it('does not resurrect records for drafts already removed from the index', async () => {
+    const browser = new FakeBrowser();
+    const repo = new Repo(browser.storageLocal, browser.storageSession, () => now);
+    const service = new TabDormancyService({
+      browser,
+      repo,
+      now: () => now,
+      id: () => 'id',
+      userAgent: () => 'Mozilla/5.0 Chrome/132.0.0.0',
+    });
+    await service.bootstrap();
+    const kept = record('kept', 'https://example.com/kept');
+    const pruned = record('pruned', 'https://example.com/pruned');
+    await repo.setBrowserSessionId('s1');
+    await repo.setHistoryIndex([kept]);
+    await repo.setHistoryRecords([kept, pruned]);
+    await repo.setCleanupRun({
+      id: 'run',
+      startedAt: now,
+      trigger: 'idle',
+      strategyId: 'preset:standard',
+      browserSessionId: 's1',
+      drafts: [kept, pruned],
+    });
+
+    await service.convergePendingRun();
+
+    expect((await repo.getHistoryIndex()).map((item) => [item.id, item.status])).toEqual([['kept', 'closed']]);
+    expect((await repo.getHistoryRecords(['kept', 'pruned'])).map((item) => item.id)).toEqual(['kept']);
+    expect(await repo.getCleanupRun()).toBeNull();
+  });
 });

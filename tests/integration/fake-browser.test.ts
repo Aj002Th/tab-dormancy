@@ -14,6 +14,12 @@ describe('FakeBrowser', () => {
     await browser.removeTab(defined(a.id, 'tab a id'));
     expect(await browser.getTab(defined(a.id, 'tab a id'))).toBeNull();
     expect((await browser.queryTabs()).map((tab) => tab.id)).toEqual([b.id]);
+
+    const c = await browser.createTab({ url: 'https://example.com/c', active: false });
+    const d = await browser.createTab({ url: 'https://example.com/d', active: false });
+    await browser.removeTabs([defined(c.id, 'tab c id'), defined(d.id, 'tab d id')]);
+    expect(await browser.getTab(defined(c.id, 'tab c id'))).toBeNull();
+    expect(await browser.getTab(defined(d.id, 'tab d id'))).toBeNull();
   });
 
   it('emits idle, alarm and tab events', async () => {

@@ -1,8 +1,8 @@
 import { TAB_GROUP_ID_NONE } from '../shared/constants';
-import { matchProtection } from '../shared/protection';
+import { compileProtection } from '../shared/protection';
 import type { Capabilities, CleanupPlan, PlannedTab, Strategy, TabFacts, TraceNode } from '../shared/types';
-import { buildFacts, managedTabs } from './facts';
-import { evaluateStrategy } from './rules/evaluate';
+import { buildManagedFacts, type ManagedFacts } from './facts';
+import { compileExpr } from './rules/evaluate';
 
 export type CleanerInput = {
   tabs: chrome.tabs.Tab[];
@@ -15,19 +15,23 @@ export type CleanerInput = {
 };
 
 export function planCleanup(input: CleanerInput): CleanupPlan {
-  const facts = buildFacts(input);
-  const managed = managedTabs(input).filter((tab) => typeof tab.id === 'number' && facts.has(tab.id));
-  const groups = new Map(input.groups.map((group) => [group.id, group]));
+  return planCleanupWithFacts(input, buildManagedFacts(input));
+}
+
+export function planCleanupWithFacts(input: CleanerInput, managed: ManagedFacts): CleanupPlan {
+  const { tabs: managedTabs, facts, groups, normalWindowIds } = managed;
   const protectedPatterns = input.protectedPatterns ?? [];
+  const evaluate = compileExpr(input.strategy.expression, input.capabilities);
+  const matchProtected = compileProtection(protectedPatterns);
   const matched: PlannedTab[] = [];
   const kept: PlannedTab[] = [];
   let protectedSkipped = 0;
 
-  for (const tab of managed) {
+  for (const tab of managedTabs) {
     const tabFacts = facts.get(tab.id as number);
     if (!tabFacts) continue;
-    const evaluation = evaluateStrategy(input.strategy, tabFacts, input.capabilities);
-    const protectedBy = matchProtection(tabFacts.url, tabFacts.domain, protectedPatterns);
+    const evaluation = evaluate(tabFacts);
+    const protectedBy = matchProtected(tabFacts.url, tabFacts.domain);
     const planned = toPlannedTab(tab, tabFacts, groups, evaluation.trace, protectedBy);
     if (evaluation.matched && protectedBy !== null) {
       kept.push(planned);
@@ -39,11 +43,11 @@ export function planCleanup(input: CleanerInput): CleanupPlan {
     }
   }
 
-  preserveOnePerWindow(matched, kept, input.tabs, input.windows);
+  preserveOnePerWindow(matched, kept, input.tabs, normalWindowIds);
   const order = (a: PlannedTab, b: PlannedTab) => a.windowId - b.windowId || a.index - b.index;
   matched.sort(order);
   kept.sort(order);
-  return { matched, kept, totalManagedTabs: managed.length, protectedSkipped };
+  return { matched, kept, totalManagedTabs: managedTabs.length, protectedSkipped };
 }
 
 function toPlannedTab(
@@ -77,14 +81,8 @@ function preserveOnePerWindow(
   matched: PlannedTab[],
   kept: PlannedTab[],
   allTabs: chrome.tabs.Tab[],
-  windows: chrome.windows.Window[],
+  normalWindowIds: Set<number>,
 ): void {
-  const normalWindowIds = new Set(
-    windows
-      .filter((window) => window.type === 'normal' && !window.incognito && typeof window.id === 'number')
-      .map((window) => window.id as number),
-  );
-
   const byWindow = new Map<number, PlannedTab[]>();
   for (const tab of matched) {
     const list = byWindow.get(tab.windowId) ?? [];

@@ -42,6 +42,11 @@ export class ChromeBrowser implements Browser {
     await chrome.tabs.remove(tabId);
   }
 
+  async removeTabs(tabIds: number[]): Promise<void> {
+    if (tabIds.length === 0) return;
+    await chrome.tabs.remove(tabIds);
+  }
+
   createTab(properties: chrome.tabs.CreateProperties): Promise<chrome.tabs.Tab> {
     return chrome.tabs.create(properties);
   }

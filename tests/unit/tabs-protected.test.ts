@@ -75,8 +75,7 @@ describe('tabs page protection state', () => {
     vi.stubGlobal('chrome', {
       runtime: {
         sendMessage: vi.fn(async (request: { type: string }) => {
-          if (request.type === 'tabs.list') return { ok: true, data: items };
-          if (request.type === 'cleanup.preview') return { ok: true, data: preview };
+          if (request.type === 'tabs.overview') return { ok: true, data: { items, preview } };
           return { ok: false, error: 'NOT_FOUND', message: 'unknown' };
         }),
       },

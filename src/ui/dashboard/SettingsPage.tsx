@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { parseConfigBundle } from '../../core/config';
-import { DEFAULT_SETTINGS, LIMITS, STORAGE_KEYS } from '../../shared/constants';
+import { DEFAULT_SETTINGS, SETTINGS_RANGES, STORAGE_KEYS } from '../../shared/constants';
 import { t } from '../../shared/i18n';
 import type {
   ConfigBundle,
@@ -600,8 +600,8 @@ export function SettingsPage() {
                 id="settings-idle"
                 class="input"
                 type="number"
-                min={1}
-                max={1440}
+                min={SETTINGS_RANGES.idleThresholdMinutes.min}
+                max={SETTINGS_RANGES.idleThresholdMinutes.max}
                 value={form.idleThresholdMinutes}
                 disabled={saving}
                 data-testid="settings-idle"
@@ -638,8 +638,8 @@ export function SettingsPage() {
                 id="settings-quick-limit"
                 class="input"
                 type="number"
-                min={1}
-                max={LIMITS.maxQuickStrategies}
+                min={SETTINGS_RANGES.quickCleanupLimit.min}
+                max={SETTINGS_RANGES.quickCleanupLimit.max}
                 value={form.quickCleanupLimit}
                 disabled={saving}
                 data-testid="settings-quick-limit"
@@ -692,8 +692,8 @@ export function SettingsPage() {
                 id="settings-lock-delay"
                 class="input"
                 type="number"
-                min={0}
-                max={1440}
+                min={SETTINGS_RANGES.lockDelayMinutes.min}
+                max={SETTINGS_RANGES.lockDelayMinutes.max}
                 disabled={saving || !form.lockCleanupEnabled}
                 value={form.lockDelayMinutes}
                 data-testid="settings-lock-delay"
@@ -781,8 +781,8 @@ export function SettingsPage() {
                   id="settings-retention"
                   class="input"
                   type="number"
-                  min={1}
-                  max={365}
+                  min={SETTINGS_RANGES.historyRetentionDays.min}
+                  max={SETTINGS_RANGES.historyRetentionDays.max}
                   value={form.historyRetentionDays}
                   disabled={saving}
                   data-testid="settings-retention"
@@ -813,8 +813,8 @@ export function SettingsPage() {
                   id="settings-max-records"
                   class="input"
                   type="number"
-                  min={1}
-                  max={LIMITS.maxHistory}
+                  min={SETTINGS_RANGES.historyMaxRecords.min}
+                  max={SETTINGS_RANGES.historyMaxRecords.max}
                   value={form.historyMaxRecords}
                   disabled={saving}
                   data-testid="settings-max-records"
@@ -830,7 +830,7 @@ export function SettingsPage() {
                   onBlur={() => validateField('historyMaxRecords')}
                 />
                 <span class="settings-help" id="settings-max-records-help">
-                  {t('settings.maxRecordsRange', { max: LIMITS.maxHistory })}
+                  {t('settings.maxRecordsRange', { max: SETTINGS_RANGES.historyMaxRecords.max })}
                 </span>
                 {fieldErrors.historyMaxRecords && (
                   <span class="field-error" id="settings-max-records-error" role="alert">

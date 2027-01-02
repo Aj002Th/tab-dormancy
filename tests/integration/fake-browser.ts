@@ -88,6 +88,15 @@ export class FakeBrowser implements Browser {
     this.removedEmitter.emit(tabId);
   }
 
+  async removeTabs(tabIds: number[]): Promise<void> {
+    for (const tabId of tabIds) {
+      const before = this.tabs.length;
+      this.tabs = this.tabs.filter((tab) => tab.id !== tabId);
+      if (this.tabs.length === before) throw new Error(`No tab with id: ${tabId}`);
+      this.removedEmitter.emit(tabId);
+    }
+  }
+
   async createTab(properties: chrome.tabs.CreateProperties): Promise<chrome.tabs.Tab> {
     const tab = this.addTab({
       url: properties.url ?? 'about:blank',

@@ -16,7 +16,8 @@
     "icons": "node scripts/generate-icons.mjs",
     "package": "npm run build && node scripts/package.mjs",
     "package:zip": "node scripts/package.mjs",
-    "verify": "npm run typecheck && npm run lint && npm run test && npm run build"
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build",
+    "bench": "vitest bench --run"
   },
   "dependencies": {
     "preact": "^10.24.0"

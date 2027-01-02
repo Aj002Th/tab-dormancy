@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { planCleanup, revalidatePlannedTab } from '../../src/core/cleaner';
+import { planCleanup, planCleanupWithFacts, revalidatePlannedTab } from '../../src/core/cleaner';
+import { buildManagedFacts } from '../../src/core/facts';
 import { DEFAULT_PROTECTED_PATTERNS } from '../../src/shared/constants';
 import type { Capabilities, Expr, PlannedTab, Strategy } from '../../src/shared/types';
 
@@ -130,6 +131,19 @@ describe('planCleanup', () => {
     expect(plan.matched).toHaveLength(0);
     expect(plan.kept[0]?.protectedBy).toBe('example.com');
     expect(plan.protectedSkipped).toBe(1);
+  });
+
+  it('produces the same plan from prebuilt managed facts', () => {
+    const input = {
+      tabs: [tab({ id: 1, lastAccessed: now - 2 * 60 * 60_000 }), tab({ id: 2, lastAccessed: now - 10 * 60_000 })],
+      windows: [window()],
+      groups: [],
+      strategy: strategy(timeExpr),
+      capabilities: caps,
+      now,
+    };
+    const managed = buildManagedFacts(input);
+    expect(planCleanupWithFacts(input, managed)).toEqual(planCleanup(input));
   });
 
   it('uses the default protection list for internal pages but not new tabs', () => {

@@ -1,28 +1,36 @@
-export function isNewTabUrl(raw: string): boolean {
+export type UrlFacts = {
+  domain: string;
+  newTabPage: boolean;
+  localFilePage: boolean;
+};
+
+export function urlFacts(raw: string): UrlFacts {
+  let url: URL;
   try {
-    const url = new URL(raw);
-    if ((url.protocol === 'chrome:' || url.protocol === 'edge:') && url.hostname === 'newtab') return true;
-    return url.protocol === 'chrome-search:' && url.hostname === 'local-ntp';
+    url = new URL(raw);
   } catch {
-    return false;
+    return { domain: '', newTabPage: false, localFilePage: false };
   }
+  const localFilePage = url.protocol === 'file:';
+  return {
+    domain: localFilePage ? '' : url.hostname.toLowerCase(),
+    newTabPage:
+      ((url.protocol === 'chrome:' || url.protocol === 'edge:') && url.hostname === 'newtab') ||
+      (url.protocol === 'chrome-search:' && url.hostname === 'local-ntp'),
+    localFilePage,
+  };
+}
+
+export function isNewTabUrl(raw: string): boolean {
+  return urlFacts(raw).newTabPage;
 }
 
 export function isLocalFileUrl(raw: string): boolean {
-  try {
-    return new URL(raw).protocol === 'file:';
-  } catch {
-    return false;
-  }
+  return urlFacts(raw).localFilePage;
 }
 
 export function domainOf(raw: string): string {
-  try {
-    const url = new URL(raw);
-    return url.protocol === 'file:' ? '' : url.hostname.toLowerCase();
-  } catch {
-    return '';
-  }
+  return urlFacts(raw).domain;
 }
 
 export function normalizeDomain(input: string): string | null {
@@ -44,10 +52,14 @@ export function domainMatches(domain: string, pattern: string): boolean {
   return value === normalized || value.endsWith(`.${normalized}`);
 }
 
-export function globMatches(value: string, pattern: string): boolean {
+export function globToRegExp(pattern: string): RegExp {
   const escaped = pattern
     .replace(/[.+^${}()|[\]\\]/g, '\\$&')
     .replace(/\*/g, '.*')
     .replace(/\?/g, '.');
-  return new RegExp(`^${escaped}$`, 'i').test(value);
+  return new RegExp(`^${escaped}$`, 'i');
+}
+
+export function globMatches(value: string, pattern: string): boolean {
+  return globToRegExp(pattern).test(value);
 }

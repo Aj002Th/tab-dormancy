@@ -1,7 +1,8 @@
 import { useEffect, useReducer, useRef } from 'preact/hooks';
 import { t } from '../../shared/i18n';
+import type { PopupLoadResult } from '../../shared/messages';
 import { formatRelativeTime } from '../../shared/time';
-import type { CleanupPreview, CleanupResult, Locale, QuickStrategyItem, StateSnapshot } from '../../shared/types';
+import type { CleanupResult, Locale, StateSnapshot } from '../../shared/types';
 import { ApiError, messageOf, openDashboard, openDashboardRoute, send } from '../api';
 import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
@@ -38,32 +39,22 @@ export function Popup() {
   }
 
   async function load(generation = request.current) {
-    let snapshot: StateSnapshot;
+    let loaded: PopupLoadResult;
     try {
-      snapshot = await send<StateSnapshot>({ type: 'state.get' });
+      loaded = await send<PopupLoadResult>({ type: 'popup.load' });
     } catch (error) {
       dispatch({ type: 'error', message: messageOf(error), generation });
       return;
     }
     if (generation !== request.current) return;
-
-    const [previewResult, quickResult] = await Promise.allSettled([
-      send<CleanupPreview>({ type: 'cleanup.preview', source: 'popup' }),
-      send<QuickStrategyItem[]>({ type: 'quick.preview' }),
-    ]);
-    const quick = quickResult.status === 'fulfilled' ? quickResult.value : [];
-    if (previewResult.status === 'fulfilled') {
-      dispatch({ type: 'loaded', snapshot, preview: previewResult.value, quick, generation });
-    } else {
-      dispatch({
-        type: 'loaded',
-        snapshot,
-        preview: null,
-        quick,
-        error: t('popup.previewError'),
-        generation,
-      });
-    }
+    dispatch({
+      type: 'loaded',
+      snapshot: loaded.snapshot,
+      preview: loaded.preview,
+      quick: loaded.quick,
+      error: loaded.preview ? undefined : t('popup.previewError'),
+      generation,
+    });
   }
 
   async function runQuick(button: QuickButton) {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TabDormancyService } from '../../src/background/service';
 import { Repo } from '../../src/platform/storage';
+import { LIMITS } from '../../src/shared/constants';
 import type { ClosedTabRecord } from '../../src/shared/types';
 import { FakeBrowser } from './fake-browser';
 
@@ -171,11 +172,67 @@ describe('history service', () => {
     expect(browser.windows).toHaveLength(2);
   });
 
+  it('restores tabs concurrently within a window and preserves failure records', async () => {
+    const records = Array.from({ length: 40 }, (_, index) => record(`r${index}`));
+    const { browser, repo, service } = await setup(records);
+    const original = browser.createTab.bind(browser);
+    let active = 0;
+    let maxActive = 0;
+    vi.spyOn(browser, 'createTab').mockImplementation(async (properties) => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await Promise.resolve();
+      try {
+        if (properties.url === 'https://example.com/r7') throw new Error('cannot restore r7');
+        return await original(properties);
+      } finally {
+        active -= 1;
+      }
+    });
+
+    const result = await service.restoreHistory(
+      records.map((item) => item.id),
+      { mode: 'current-window', complete: false },
+    );
+
+    expect(maxActive).toBeGreaterThan(1);
+    expect(maxActive).toBeLessThanOrEqual(LIMITS.restoreConcurrency);
+    expect(result.restored).toBe(39);
+    expect(result.failed).toEqual([{ id: 'r7', url: 'https://example.com/r7', reason: 'cannot restore r7' }]);
+    const index = await repo.getHistoryIndex();
+    expect(index.find((item) => item.id === 'r7')?.restoredAt).toBeNull();
+    expect(index.find((item) => item.id === 'r0')?.restoredAt).toBe(now);
+  });
+
   it('hydrates strategy info for index entries written without it', async () => {
     const { service } = await setup([record('a')]);
 
     const page = await service.queryHistory({ page: 1, pageSize: 50 });
     expect(page.items[0]).toMatchObject({ id: 'a', strategyId: 'preset:standard', strategyName: '标准' });
+  });
+
+  it('skips record hydration when summaries already carry strategy info', async () => {
+    const { repo, service } = await setup([record('a')]);
+    await repo.setHistoryIndex([
+      {
+        id: 'a',
+        url: 'https://example.com/a',
+        title: 'Title a',
+        domain: 'example.com',
+        closedAt: now,
+        trigger: 'idle',
+        status: 'closed',
+        restoredAt: null,
+        strategyId: 'preset:standard',
+        strategyName: '标准',
+      },
+    ]);
+    const recordsSpy = vi.spyOn(repo, 'getHistoryRecords');
+
+    const page = await service.queryHistory({ page: 1, pageSize: 50 });
+
+    expect(page.items[0]).toMatchObject({ id: 'a', strategyName: '标准' });
+    expect(recordsSpy).not.toHaveBeenCalled();
   });
 
   it('returns results newest-first regardless of storage order', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateExpr } from '../../src/core/rules/evaluate';
+import { compileExpr, evaluateExpr } from '../../src/core/rules/evaluate';
 import type { Capabilities, Expr, FactKey, FactValue, Operator, TabFacts } from '../../src/shared/types';
 
 const caps: Capabilities = { chromeMajor: 132, lastAccessed: true, frozen: true, tabGroups: true, sessions: true };
@@ -91,5 +91,27 @@ describe('evaluateExpr', () => {
     const trace = evaluateExpr(expr, facts, caps).trace;
     expect(trace.map((node) => node.nodeId)).toEqual(['root', 'time', 'pin']);
     expect(trace.find((node) => node.nodeId === 'pin')?.result).toBe(false);
+  });
+
+  it('reuses a compiled expression with identical results and trace', () => {
+    const expr = all('root', [
+      condition('time', 'lastActiveMinutes', 'gt', 60),
+      condition('domains', 'domain', 'inDomainList', ['*.Google.com', 'example.com']),
+      condition('glob', 'url', 'matchesGlob', '*://mail.google.com/*'),
+      not('pin', condition('pinned', 'pinned', 'is', true)),
+    ]);
+    const compiled = compileExpr(expr, caps);
+    for (const candidate of [facts, { ...facts, lastActiveMinutes: null }, { ...facts, domain: 'other.test' }]) {
+      expect(compiled(candidate)).toEqual(evaluateExpr(expr, candidate, caps));
+    }
+    expect(compiled(facts).matched).toBe(true);
+    expect(compiled(facts).trace.map((node) => node.nodeId)).toEqual([
+      'root',
+      'time',
+      'domains',
+      'glob',
+      'pin',
+      'pinned',
+    ]);
   });
 });

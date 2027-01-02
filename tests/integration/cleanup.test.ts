@@ -42,34 +42,106 @@ describe('cleanup pipeline', () => {
     const index = await repo.getHistoryIndex();
     expect(index).toHaveLength(1);
     expect(index[0]?.status).toBe('closed');
-    expect(await repo.getCleanupLock()).toBeNull();
-    expect(await repo.getCleanupRun()).toBeNull();
-    expect((await repo.getLastCleanup())?.closed).toBe(1);
+    await vi.waitFor(async () => {
+      expect(await repo.getCleanupLock()).toBeNull();
+      expect(await repo.getCleanupRun()).toBeNull();
+      expect((await repo.getLastCleanup())?.closed).toBe(1);
+    });
   });
 
   it('closes nothing when history cannot be written', async () => {
     const { browser, repo, service } = setup();
     await service.bootstrap();
     const { old } = await seedTabs(browser);
-    vi.spyOn(repo, 'setHistoryIndex').mockRejectedValueOnce(new Error('disk full'));
+    vi.spyOn(repo, 'beginCleanup').mockRejectedValueOnce(new Error('disk full'));
 
     await expect(service.runCleanup('manual')).rejects.toMatchObject({ code: 'STORAGE_FAILED' });
     expect(await browser.getTab(defined(old.id, 'old tab id'))).not.toBeNull();
   });
 
   it('skips a tab whose url changed after planning', async () => {
-    const { browser, service } = setup();
+    const { browser, repo, service } = setup();
     await service.bootstrap();
     const { old } = await seedTabs(browser);
-    const original = browser.getTab.bind(browser);
-    vi.spyOn(browser, 'getTab').mockImplementation(async (tabId: number) => {
-      const tab = await original(tabId);
-      return tab && tab.id === old.id ? { ...tab, url: 'https://example.com/changed' } : tab;
+    const original = repo.beginCleanup.bind(repo);
+    vi.spyOn(repo, 'beginCleanup').mockImplementation(async (input) => {
+      const tab = browser.tabs.find((item) => item.id === old.id);
+      if (tab) tab.url = 'https://example.com/changed';
+      await original(input);
     });
 
     const result = await service.runCleanup('manual');
     expect(result.skipped).toBe(1);
     expect(await browser.getTab(defined(old.id, 'old tab id'))).not.toBeNull();
+  });
+
+  it('closes all matched tabs with one batch remove call', async () => {
+    const { browser, service } = setup();
+    await service.bootstrap();
+    browser.addTab({ url: 'https://example.com/recent', lastAccessed: now - 10 * minute });
+    const old = [
+      browser.addTab({ url: 'https://example.com/1', lastAccessed: now - 5_000 * minute }),
+      browser.addTab({ url: 'https://example.com/2', lastAccessed: now - 5_001 * minute }),
+      browser.addTab({ url: 'https://example.com/3', lastAccessed: now - 5_002 * minute }),
+    ];
+    const removeTabs = vi.spyOn(browser, 'removeTabs');
+    const removeTab = vi.spyOn(browser, 'removeTab');
+    const getTab = vi.spyOn(browser, 'getTab');
+
+    const result = await service.runCleanup('manual');
+    expect(result.closed).toBe(3);
+    expect(result.failed).toBe(0);
+    expect(result.skipped).toBe(0);
+    expect(removeTabs).toHaveBeenCalledTimes(1);
+    expect(removeTabs).toHaveBeenCalledWith(old.map((tab) => tab.id));
+    expect(removeTab).not.toHaveBeenCalled();
+    expect(getTab).not.toHaveBeenCalled();
+  });
+
+  it('reconciles a partial batch failure and retries the remaining tabs in one batch', async () => {
+    const { browser, service } = setup();
+    await service.bootstrap();
+    browser.addTab({ url: 'https://example.com/recent', lastAccessed: now - 10 * minute });
+    const old = [
+      browser.addTab({ url: 'https://example.com/1', lastAccessed: now - 5_000 * minute }),
+      browser.addTab({ url: 'https://example.com/2', lastAccessed: now - 5_001 * minute }),
+      browser.addTab({ url: 'https://example.com/3', lastAccessed: now - 5_002 * minute }),
+    ];
+    const original = browser.removeTabs.bind(browser);
+    const calls: number[][] = [];
+    vi.spyOn(browser, 'removeTabs').mockImplementation(async (ids) => {
+      calls.push([...ids]);
+      if (calls.length === 1) {
+        const first = ids[0];
+        if (first !== undefined) browser.tabs = browser.tabs.filter((tab) => tab.id !== first);
+        throw new Error('No tab with id: 999999');
+      }
+      await original(ids);
+    });
+
+    const result = await service.runCleanup('manual');
+    expect(result.closed).toBe(3);
+    expect(result.failed).toBe(0);
+    expect(calls).toEqual([old.map((tab) => tab.id), old.slice(1).map((tab) => tab.id)]);
+    for (const tab of old) expect(await browser.getTab(defined(tab.id, 'old tab id'))).toBeNull();
+  });
+
+  it('counts a tab that vanished before close as closed without removing it again', async () => {
+    const { browser, repo, service } = setup();
+    await service.bootstrap();
+    const { old, recent } = await seedTabs(browser);
+    const original = repo.beginCleanup.bind(repo);
+    vi.spyOn(repo, 'beginCleanup').mockImplementation(async (input) => {
+      browser.tabs = browser.tabs.filter((tab) => tab.id !== old.id);
+      await original(input);
+    });
+    const removeTabs = vi.spyOn(browser, 'removeTabs');
+
+    const result = await service.runCleanup('manual');
+    expect(result.closed).toBe(1);
+    expect(result.failed).toBe(0);
+    expect(removeTabs).not.toHaveBeenCalled();
+    expect(await browser.getTab(defined(recent.id, 'recent tab id'))).not.toBeNull();
   });
 
   it('keeps tabs matched by the protection list and allows clearing it', async () => {
@@ -120,6 +192,23 @@ describe('cleanup pipeline', () => {
     const result = await service.runCleanup('manual');
     expect(result.closed).toBe(0);
     expect(await browser.getTab(internalId)).not.toBeNull();
+  });
+
+  it('serves popup load and tabs overview from the same snapshot semantics', async () => {
+    const { browser, service } = setup();
+    await service.bootstrap();
+    browser.addTab({ url: 'https://example.com/old', lastAccessed: now - 5_000 * minute });
+    browser.addTab({ url: 'https://example.com/recent', lastAccessed: now - 10 * minute });
+    await service.setQuickStrategies(['preset:mild']);
+
+    const popup = await service.loadPopup();
+    expect(popup.snapshot.activeStrategy.id).toBe('preset:standard');
+    expect(popup.preview).toMatchObject({ matched: 1, totalManagedTabs: 2 });
+    expect(popup.quick).toHaveLength(1);
+
+    const overview = await service.tabsOverview();
+    expect(overview.items).toHaveLength(2);
+    expect(overview.preview).toMatchObject({ matched: 1, totalManagedTabs: 2 });
   });
 
   it('reports protected tabs in listTabs, previewCleanup and previewStrategy', async () => {
@@ -201,6 +290,7 @@ describe('cleanup pipeline', () => {
     browser.addTab({ url: 'https://example.com/recent', lastAccessed: now - 10 * minute });
     const first = browser.addTab({ url: 'https://example.com/1', lastAccessed: now - 5_000 * minute });
     const second = browser.addTab({ url: 'https://example.com/2', lastAccessed: now - 5_001 * minute });
+    const removeTabs = vi.spyOn(browser, 'removeTabs').mockRejectedValue(new Error('batch failed'));
     vi.spyOn(browser, 'removeTab').mockImplementation(async (tabId: number) => {
       if (tabId === first.id) throw new Error('cannot close');
       browser.tabs = browser.tabs.filter((tab) => tab.id !== tabId);
@@ -209,6 +299,7 @@ describe('cleanup pipeline', () => {
     const result = await service.runCleanup('manual');
     expect(result.closed).toBe(1);
     expect(result.failed).toBe(1);
+    expect(removeTabs).toHaveBeenCalledTimes(1);
     expect(await browser.getTab(defined(first.id, 'first tab id'))).not.toBeNull();
     expect(await browser.getTab(defined(second.id, 'second tab id'))).toBeNull();
   });

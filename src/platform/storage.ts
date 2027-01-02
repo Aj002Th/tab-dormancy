@@ -1,5 +1,11 @@
 import { isClock, isClockState } from '../core/sync/clock';
-import { DEFAULT_PROTECTED_PATTERNS, DEFAULT_SETTINGS, LIMITS, STORAGE_KEYS } from '../shared/constants';
+import {
+  DEFAULT_PROTECTED_PATTERNS,
+  DEFAULT_SETTINGS,
+  LIMITS,
+  SETTINGS_RANGES,
+  STORAGE_KEYS,
+} from '../shared/constants';
 import { isLanguage, languageOf } from '../shared/language';
 import { isValidProtectedPattern, normalizeProtectedPatterns } from '../shared/protection';
 import { isTheme, themeOf } from '../shared/theme';
@@ -40,6 +46,10 @@ export class Repo {
 
   async getSettings(): Promise<Settings> {
     const value = (await this.local.get(STORAGE_KEYS.settings))[STORAGE_KEYS.settings];
+    return this.restoreSettings(value);
+  }
+
+  private async restoreSettings(value: unknown): Promise<Settings> {
     const settings = normalizeSettings(value);
     if (settings) {
       if (!isSettings(value)) await this.local.set({ [STORAGE_KEYS.settings]: settings });
@@ -63,6 +73,10 @@ export class Repo {
 
   async getStrategies(): Promise<Strategy[]> {
     const value = (await this.local.get(STORAGE_KEYS.strategies))[STORAGE_KEYS.strategies];
+    return this.restoreStrategies(value);
+  }
+
+  private async restoreStrategies(value: unknown): Promise<Strategy[]> {
     if (Array.isArray(value) && value.every(isStrategy)) return value;
     if (value !== undefined) await this.backupCorrupt(STORAGE_KEYS.strategies, value);
     return [];
@@ -74,13 +88,74 @@ export class Repo {
 
   async getHistoryIndex(): Promise<ClosedTabSummary[]> {
     const value = (await this.local.get(STORAGE_KEYS.historyIndex))[STORAGE_KEYS.historyIndex];
+    return this.restoreHistoryIndex(value);
+  }
+
+  private async restoreHistoryIndex(value: unknown): Promise<ClosedTabSummary[]> {
     if (Array.isArray(value) && value.every(isSummary)) return value;
     if (value !== undefined) await this.backupCorrupt(STORAGE_KEYS.historyIndex, value);
     return [];
   }
 
+  async getBootstrapData(): Promise<{
+    meta: Meta | null;
+    settings: Settings;
+    strategies: Strategy[];
+    cleanupRun: CleanupRun | null;
+    historyIndex: ClosedTabSummary[];
+    syncState: { state: LocalSyncState | null; corrupt: boolean };
+  }> {
+    const raw = await this.local.get([
+      STORAGE_KEYS.meta,
+      STORAGE_KEYS.settings,
+      STORAGE_KEYS.strategies,
+      STORAGE_KEYS.cleanupRun,
+      STORAGE_KEYS.historyIndex,
+      STORAGE_KEYS.syncState,
+    ]);
+    return {
+      meta: isMeta(raw[STORAGE_KEYS.meta]) ? (raw[STORAGE_KEYS.meta] as Meta) : null,
+      settings: await this.restoreSettings(raw[STORAGE_KEYS.settings]),
+      strategies: await this.restoreStrategies(raw[STORAGE_KEYS.strategies]),
+      cleanupRun: isRun(raw[STORAGE_KEYS.cleanupRun]) ? (raw[STORAGE_KEYS.cleanupRun] as CleanupRun) : null,
+      historyIndex: await this.restoreHistoryIndex(raw[STORAGE_KEYS.historyIndex]),
+      syncState: await this.restoreSyncState(raw[STORAGE_KEYS.syncState]),
+    };
+  }
+
   async setHistoryIndex(index: ClosedTabSummary[]): Promise<void> {
     await this.local.set({ [STORAGE_KEYS.historyIndex]: index });
+  }
+
+  async beginCleanup(input: { index: ClosedTabSummary[]; records: ClosedTabRecord[]; run: CleanupRun }): Promise<void> {
+    const items: Record<string, unknown> = {
+      [STORAGE_KEYS.historyIndex]: input.index,
+      [STORAGE_KEYS.cleanupRun]: input.run,
+    };
+    for (const record of input.records) items[`${STORAGE_KEYS.historyItemPrefix}${record.id}`] = record;
+    await this.local.set(items);
+  }
+
+  async finishCleanup(input: {
+    index: ClosedTabSummary[];
+    records: ClosedTabRecord[];
+    removedRecordIds: string[];
+    lastCleanup: LastCleanup;
+  }): Promise<void> {
+    const items: Record<string, unknown> = {
+      [STORAGE_KEYS.historyIndex]: input.index,
+      [STORAGE_KEYS.lastCleanup]: input.lastCleanup,
+    };
+    for (const record of input.records) items[`${STORAGE_KEYS.historyItemPrefix}${record.id}`] = record;
+    await this.local.set(items);
+    const removeKeys = new Set(input.removedRecordIds.map((id) => `${STORAGE_KEYS.historyItemPrefix}${id}`));
+    removeKeys.add(STORAGE_KEYS.cleanupRun);
+    await this.local.remove([...removeKeys]);
+  }
+
+  async completeCleanup(lastCleanup: LastCleanup): Promise<void> {
+    await this.local.set({ [STORAGE_KEYS.lastCleanup]: lastCleanup });
+    await this.local.remove([STORAGE_KEYS.cleanupRun, STORAGE_KEYS.cleanupLock]);
   }
 
   async getHistoryRecords(ids: string[]): Promise<ClosedTabRecord[]> {
@@ -98,6 +173,12 @@ export class Repo {
 
   async setHistoryRecords(records: ClosedTabRecord[]): Promise<void> {
     const items: Record<string, unknown> = {};
+    for (const record of records) items[`${STORAGE_KEYS.historyItemPrefix}${record.id}`] = record;
+    await this.local.set(items);
+  }
+
+  async saveHistory(index: ClosedTabSummary[], records: ClosedTabRecord[]): Promise<void> {
+    const items: Record<string, unknown> = { [STORAGE_KEYS.historyIndex]: index };
     for (const record of records) items[`${STORAGE_KEYS.historyItemPrefix}${record.id}`] = record;
     await this.local.set(items);
   }
@@ -153,6 +234,10 @@ export class Repo {
 
   async readSyncState(): Promise<{ state: LocalSyncState | null; corrupt: boolean }> {
     const value = (await this.local.get(STORAGE_KEYS.syncState))[STORAGE_KEYS.syncState];
+    return this.restoreSyncState(value);
+  }
+
+  private async restoreSyncState(value: unknown): Promise<{ state: LocalSyncState | null; corrupt: boolean }> {
     if (value === undefined) return { state: null, corrupt: false };
     if (isLocalSyncState(value)) return { state: value, corrupt: false };
     await this.backupCorrupt(STORAGE_KEYS.syncState, value);
@@ -218,7 +303,10 @@ function normalizeQuickIds(value: unknown): string[] {
 }
 
 function normalizeQuickLimit(value: unknown): number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= LIMITS.maxQuickStrategies
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= SETTINGS_RANGES.quickCleanupLimit.min &&
+    value <= SETTINGS_RANGES.quickCleanupLimit.max
     ? value
     : DEFAULT_SETTINGS.quickCleanupLimit;
 }
@@ -237,8 +325,8 @@ function isSettings(value: unknown): value is Settings {
     settings.quickStrategyIds.every((id) => typeof id === 'string') &&
     typeof settings.quickCleanupLimit === 'number' &&
     Number.isInteger(settings.quickCleanupLimit) &&
-    settings.quickCleanupLimit >= 1 &&
-    settings.quickCleanupLimit <= LIMITS.maxQuickStrategies &&
+    settings.quickCleanupLimit >= SETTINGS_RANGES.quickCleanupLimit.min &&
+    settings.quickCleanupLimit <= SETTINGS_RANGES.quickCleanupLimit.max &&
     isTheme(settings.theme) &&
     isLanguage(settings.language) &&
     Array.isArray(settings.protectedPatterns) &&

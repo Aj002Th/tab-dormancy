@@ -1,4 +1,4 @@
-import { DEFAULT_PROTECTED_PATTERNS, DEFAULT_SETTINGS, LIMITS } from '../shared/constants';
+import { DEFAULT_PROTECTED_PATTERNS, DEFAULT_SETTINGS, LIMITS, SETTINGS_RANGES } from '../shared/constants';
 import { isLanguage } from '../shared/language';
 import { isValidProtectedPattern, normalizeProtectedPatterns } from '../shared/protection';
 import { isTheme } from '../shared/theme';
@@ -71,11 +71,33 @@ function parseSettings(value: unknown): Settings | null {
   const lockDelay = value.lockDelayMinutes;
   const retention = value.historyRetentionDays;
   const maxRecords = value.historyMaxRecords;
-  if (!Number.isInteger(idle) || (idle as number) < 1 || (idle as number) > 1_440) return null;
+  if (
+    !Number.isInteger(idle) ||
+    (idle as number) < SETTINGS_RANGES.idleThresholdMinutes.min ||
+    (idle as number) > SETTINGS_RANGES.idleThresholdMinutes.max
+  ) {
+    return null;
+  }
   if (typeof value.lockCleanupEnabled !== 'boolean') return null;
-  if (!Number.isInteger(lockDelay) || (lockDelay as number) < 0 || (lockDelay as number) > 1_440) return null;
-  if (!Number.isInteger(retention) || (retention as number) < 1 || (retention as number) > 365) return null;
-  if (!Number.isInteger(maxRecords) || (maxRecords as number) < 1 || (maxRecords as number) > LIMITS.maxHistory) {
+  if (
+    !Number.isInteger(lockDelay) ||
+    (lockDelay as number) < SETTINGS_RANGES.lockDelayMinutes.min ||
+    (lockDelay as number) > SETTINGS_RANGES.lockDelayMinutes.max
+  ) {
+    return null;
+  }
+  if (
+    !Number.isInteger(retention) ||
+    (retention as number) < SETTINGS_RANGES.historyRetentionDays.min ||
+    (retention as number) > SETTINGS_RANGES.historyRetentionDays.max
+  ) {
+    return null;
+  }
+  if (
+    !Number.isInteger(maxRecords) ||
+    (maxRecords as number) < SETTINGS_RANGES.historyMaxRecords.min ||
+    (maxRecords as number) > SETTINGS_RANGES.historyMaxRecords.max
+  ) {
     return null;
   }
   if (
@@ -95,8 +117,8 @@ function parseSettings(value: unknown): Settings | null {
   if (
     typeof quickLimit !== 'number' ||
     !Number.isInteger(quickLimit) ||
-    quickLimit < 1 ||
-    quickLimit > LIMITS.maxQuickStrategies
+    quickLimit < SETTINGS_RANGES.quickCleanupLimit.min ||
+    quickLimit > SETTINGS_RANGES.quickCleanupLimit.max
   ) {
     return null;
   }

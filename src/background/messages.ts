@@ -15,12 +15,16 @@ export async function handleRequest(message: unknown, service: TabDormancyServic
     switch (request.type) {
       case 'state.get':
         return ok(await service.getState());
+      case 'popup.load':
+        return ok(await service.loadPopup());
       case 'cleanup.preview':
         return ok(await service.previewCleanup());
       case 'cleanup.run':
         return ok(await service.runCleanup('manual', request.strategyId));
       case 'tabs.list':
         return ok(await service.listTabs());
+      case 'tabs.overview':
+        return ok(await service.tabsOverview());
       case 'history.query':
         return ok(await service.queryHistory(request.query));
       case 'history.restore':

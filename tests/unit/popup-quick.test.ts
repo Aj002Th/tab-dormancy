@@ -72,23 +72,26 @@ function installChrome(options: { items?: QuickStrategyItem[]; previewFails?: bo
     runtime: {
       getManifest: () => ({ version: '0.0.0-test' }),
       sendMessage: vi.fn(async (request: { type: string; strategyId?: string }) => {
-        if (request.type === 'state.get') return { ok: true, data: snapshot };
-        if (request.type === 'cleanup.preview') {
-          return options.previewFails === false
-            ? {
-                ok: true,
-                data: {
-                  matched: 3,
-                  sample: [],
-                  totalManagedTabs: 5,
-                  protectedSkipped: 0,
-                  strategyId: 'preset:standard',
-                  strategyName: '标准',
-                },
-              }
-            : { ok: false, error: 'UNSUPPORTED_FACT', message: 'paused' };
+        if (request.type === 'popup.load') {
+          return {
+            ok: true,
+            data: {
+              snapshot,
+              preview:
+                options.previewFails === false
+                  ? {
+                      matched: 3,
+                      sample: [],
+                      totalManagedTabs: 5,
+                      protectedSkipped: 0,
+                      strategyId: 'preset:standard',
+                      strategyName: '标准',
+                    }
+                  : null,
+              quick: items,
+            },
+          };
         }
-        if (request.type === 'quick.preview') return { ok: true, data: items };
         if (request.type === 'cleanup.run') return { ok: true, data: result };
         return { ok: false, error: 'NOT_FOUND', message: 'unknown' };
       }),
