@@ -40,4 +40,16 @@ describe('storage call counts', () => {
       vi.useRealTimers();
     }
   });
+
+  it('reads settings and strategies once during cold bootstrap', async () => {
+    vi.useFakeTimers();
+    try {
+      const { service, local } = setup();
+      await service.bootstrap();
+      expect(local.getKeys.filter((key) => key === STORAGE_KEYS.settings)).toHaveLength(1);
+      expect(local.getKeys.filter((key) => key === STORAGE_KEYS.strategies)).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

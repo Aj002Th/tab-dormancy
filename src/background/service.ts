@@ -164,8 +164,8 @@ export class TabDormancyService {
     await this.getBrowserSessionId();
     await this.deps.browser.setIdleDetectionInterval(settings.idleThresholdMinutes * 60);
     await this.convergePendingRun();
-    await this.pruneHistory();
-    await this.configSync.start();
+    await this.pruneHistoryWith(settings);
+    await this.configSync.start({ settings, strategies });
   }
 
   async getCapabilities(): Promise<Capabilities> {
@@ -497,7 +497,10 @@ export class TabDormancyService {
   }
 
   async pruneHistory(): Promise<void> {
-    const settings = await this.deps.repo.getSettings();
+    await this.pruneHistoryWith(await this.deps.repo.getSettings());
+  }
+
+  private async pruneHistoryWith(settings: Settings): Promise<void> {
     const index = await this.deps.repo.getHistoryIndex();
     const { kept, removedIds } = selectExpired(
       index,

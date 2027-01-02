@@ -67,6 +67,15 @@ function cloneSettings(settings: Settings): Settings {
   };
 }
 
+function toLocalConfig(config: { settings: Settings; strategies: Strategy[] }): LocalConfig {
+  return {
+    settings: config.settings,
+    strategies: config.strategies,
+    custom: config.strategies.filter((strategy) => !strategy.builtin),
+    builtinIds: config.strategies.filter((strategy) => strategy.builtin).map((strategy) => strategy.id),
+  };
+}
+
 function deepEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== typeof b || a === null || b === null || typeof a !== 'object') return false;
@@ -163,15 +172,16 @@ export class ConfigSync {
     );
   }
 
-  start(): Promise<void> {
+  start(initial?: { settings: Settings; strategies: Strategy[] }): Promise<void> {
     return this.enqueue(async () => {
-      await this.ensureLoaded();
+      const local = initial ? toLocalConfig(initial) : undefined;
+      await this.ensureLoaded(local);
       let created = false;
       if (!this.meta) {
         this.meta = await this.createState(cloneSettings(DEFAULT_SETTINGS), {}, true, null, INITIAL_CLOCK_STATE);
         created = true;
       }
-      const { changed } = await this.observeLocalLocked();
+      const { changed } = await this.observeLocalLocked(local);
       if (changed || created) await this.saveMeta();
       if (this.meta.enabled) this.scheduleInternal(0);
     });
@@ -326,11 +336,11 @@ export class ConfigSync {
     return run;
   }
 
-  private async ensureLoaded(): Promise<void> {
+  private async ensureLoaded(initial?: LocalConfig): Promise<void> {
     if (this.loaded) return;
     const read = await this.deps.repo.readSyncState();
     if (read.corrupt) {
-      const local = await this.readLocalConfig();
+      const local = initial ?? (await this.readLocalConfig());
       this.meta = await this.createState(
         cloneSettings(local.settings),
         await fingerprintMap(local.custom),
@@ -384,10 +394,7 @@ export class ConfigSync {
   }
 
   private async readLocalConfig(): Promise<LocalConfig> {
-    const { settings, strategies } = await this.deps.readConfig();
-    const custom = strategies.filter((strategy) => !strategy.builtin);
-    const builtinIds = strategies.filter((strategy) => strategy.builtin).map((strategy) => strategy.id);
-    return { settings, strategies, custom, builtinIds };
+    return toLocalConfig(await this.deps.readConfig());
   }
 
   private async observeLocalLocked(provided?: LocalConfig): Promise<{ changed: boolean; local: LocalConfig }> {
