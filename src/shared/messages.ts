@@ -1,21 +1,5 @@
 import type { ErrorCode } from './errors';
-import type {
-  CleanupPreview,
-  CleanupResult,
-  ConfigBundle,
-  ConfigImportResult,
-  HistoryQuery,
-  HistoryQueryResult,
-  QuickStrategyItem,
-  RestoreOptions,
-  RestoreResult,
-  Settings,
-  SettingsPatch,
-  StateSnapshot,
-  Strategy,
-  SyncStatus,
-  TabListItem,
-} from './types';
+import type { CleanupPreview, HistoryQuery, RestoreOptions, SettingsPatch, Strategy } from './types';
 
 export type StrategyPreview = CleanupPreview & { signature: string };
 
@@ -45,29 +29,3 @@ export type Request =
   | { type: 'debug.simulate-idle' };
 
 export type Response<T> = { ok: true; data: T } | { ok: false; error: ErrorCode; message: string };
-
-export type ResponseMap = {
-  'state.get': StateSnapshot;
-  'cleanup.preview': CleanupPreview;
-  'cleanup.run': CleanupResult;
-  'tabs.list': TabListItem[];
-  'history.query': HistoryQueryResult;
-  'history.restore': RestoreResult;
-  'history.delete': null;
-  'history.clear': null;
-  'strategy.preview': StrategyPreview;
-  'strategy.save': Strategy;
-  'strategy.activate': null;
-  'strategy.delete': null;
-  'quick.set': string[];
-  'quick.preview': QuickStrategyItem[];
-  'settings.update': Settings;
-  'config.export': ConfigBundle;
-  'config.import': ConfigImportResult;
-  'sync.status': SyncStatus;
-  'sync.enable': SyncStatus;
-  'sync.disable': SyncStatus;
-  'sync.retry': SyncStatus;
-  'sync.reset': SyncStatus;
-  'debug.simulate-idle': CleanupResult;
-};

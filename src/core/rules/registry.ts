@@ -104,7 +104,3 @@ export function isFactAvailable(definition: FactDefinition, caps: Capabilities):
       return true;
   }
 }
-
-export function factType(key: FactKey): FactType {
-  return factDefinition(key).type;
-}

@@ -46,10 +46,6 @@ export function factLabel(key: FactKey, localeOverride?: Locale): string {
   return translate(localeOverride ?? locale, `facts.${key}.label` as MessageKey);
 }
 
-export function factDescription(key: FactKey, localeOverride?: Locale): string {
-  return translate(localeOverride ?? locale, `facts.${key}.description` as MessageKey);
-}
-
 export function operatorLabel(op: Operator, localeOverride?: Locale): string {
   return translate(localeOverride ?? locale, `operators.${op}` as MessageKey);
 }

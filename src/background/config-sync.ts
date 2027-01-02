@@ -602,8 +602,6 @@ export class ConfigSync {
           continue;
         }
         publish[strategyRecordKey(id)] = await encodeSyncRecord(clock, strategy);
-      } else if (pruneIds.has(id)) {
-        // Removed above before this loop; kept for completeness.
       } else {
         if (
           remoteRecord &&
