@@ -1,7 +1,7 @@
 import { TAB_GROUP_ID_NONE } from '../shared/constants';
 import { compileProtection } from '../shared/protection';
 import type { Capabilities, CleanupPlan, PlannedTab, Strategy, TabFacts, TraceNode } from '../shared/types';
-import { buildManagedFacts } from './facts';
+import { buildManagedFacts, type ManagedFacts } from './facts';
 import { compileExpr } from './rules/evaluate';
 
 export type CleanerInput = {
@@ -15,7 +15,11 @@ export type CleanerInput = {
 };
 
 export function planCleanup(input: CleanerInput): CleanupPlan {
-  const { tabs: managed, facts, groups, normalWindowIds } = buildManagedFacts(input);
+  return planCleanupWithFacts(input, buildManagedFacts(input));
+}
+
+export function planCleanupWithFacts(input: CleanerInput, managed: ManagedFacts): CleanupPlan {
+  const { tabs: managedTabs, facts, groups, normalWindowIds } = managed;
   const protectedPatterns = input.protectedPatterns ?? [];
   const evaluate = compileExpr(input.strategy.expression, input.capabilities);
   const matchProtected = compileProtection(protectedPatterns);
@@ -23,7 +27,7 @@ export function planCleanup(input: CleanerInput): CleanupPlan {
   const kept: PlannedTab[] = [];
   let protectedSkipped = 0;
 
-  for (const tab of managed) {
+  for (const tab of managedTabs) {
     const tabFacts = facts.get(tab.id as number);
     if (!tabFacts) continue;
     const evaluation = evaluate(tabFacts);
@@ -43,7 +47,7 @@ export function planCleanup(input: CleanerInput): CleanupPlan {
   const order = (a: PlannedTab, b: PlannedTab) => a.windowId - b.windowId || a.index - b.index;
   matched.sort(order);
   kept.sort(order);
-  return { matched, kept, totalManagedTabs: managed.length, protectedSkipped };
+  return { matched, kept, totalManagedTabs: managedTabs.length, protectedSkipped };
 }
 
 function toPlannedTab(

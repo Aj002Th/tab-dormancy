@@ -1,8 +1,8 @@
 import { detectCapabilities } from '../core/capabilities';
-import { planCleanup, revalidatePlannedTab } from '../core/cleaner';
+import { planCleanup, planCleanupWithFacts, revalidatePlannedTab } from '../core/cleaner';
 import { type ConfigIssue, createConfigBundle, parseConfigBundle } from '../core/config';
-import { buildManagedFacts } from '../core/facts';
-import { buildClosedRecords, markRestored, planRestore, toSummary } from '../core/history';
+import { buildManagedFacts, type ManagedFacts } from '../core/facts';
+import { buildClosedRecords, markRestored, planRestore, type RestoreGroup, toSummary } from '../core/history';
 import { selectExpired } from '../core/retention';
 import { compileExpr } from '../core/rules/evaluate';
 import { createPresetStrategies } from '../core/rules/presets';
@@ -63,6 +63,7 @@ type CleanupContext = {
   tabs: chrome.tabs.Tab[];
   windows: chrome.windows.Window[];
   groups: chrome.tabGroups.TabGroup[];
+  managed: ManagedFacts;
 };
 
 export class TabDormancyService {
@@ -223,23 +224,27 @@ export class TabDormancyService {
       this.deps.browser.getTabGroups(),
     ]);
     const caps = await this.getCapabilities(tabs);
-    return { settings, strategies, caps, tabs, windows, groups };
+    const managed = buildManagedFacts({ tabs, windows, groups, now: this.deps.now() });
+    return { settings, strategies, caps, tabs, windows, groups, managed };
   }
 
   async previewCleanup(): Promise<CleanupPreview> {
     await this.bootstrap();
-    const { settings, strategies, caps, tabs, windows, groups } = await this.loadCleanupContext();
-    const active = requireStrategy(strategies, settings.activeStrategyId);
-    this.assertUsable(active, caps);
-    const plan = planCleanup({
-      tabs,
-      windows,
-      groups,
-      strategy: active,
-      capabilities: caps,
-      now: this.deps.now(),
-      protectedPatterns: settings.protectedPatterns,
-    });
+    const context = await this.loadCleanupContext();
+    const active = requireStrategy(context.strategies, context.settings.activeStrategyId);
+    this.assertUsable(active, context.caps);
+    const plan = planCleanupWithFacts(
+      {
+        tabs: context.tabs,
+        windows: context.windows,
+        groups: context.groups,
+        strategy: active,
+        capabilities: context.caps,
+        now: this.deps.now(),
+        protectedPatterns: context.settings.protectedPatterns,
+      },
+      context.managed,
+    );
     return cleanupPreview(plan, active);
   }
 
@@ -276,7 +281,7 @@ export class TabDormancyService {
   }
 
   private quickItems(context: CleanupContext): QuickStrategyItem[] {
-    const { settings, strategies, caps, tabs, windows, groups } = context;
+    const { settings, strategies, caps } = context;
     const quick = strategies.filter(
       (strategy) => strategy.id !== settings.activeStrategyId && settings.quickStrategyIds.includes(strategy.id),
     );
@@ -288,15 +293,18 @@ export class TabDormancyService {
         : unsupportedFacts(strategy.expression, caps).length > 0
           ? 'unsupported'
           : 'ready';
-      const plan = planCleanup({
-        tabs,
-        windows,
-        groups,
-        strategy,
-        capabilities: caps,
-        now: this.deps.now(),
-        protectedPatterns: settings.protectedPatterns,
-      });
+      const plan = planCleanupWithFacts(
+        {
+          tabs: context.tabs,
+          windows: context.windows,
+          groups: context.groups,
+          strategy,
+          capabilities: context.caps,
+          now: this.deps.now(),
+          protectedPatterns: context.settings.protectedPatterns,
+        },
+        context.managed,
+      );
       return { strategyId: strategy.id, name: strategy.name, matched: plan.matched.length, status };
     });
   }
@@ -314,17 +322,13 @@ export class TabDormancyService {
       this.deps.browser.getTabGroups(),
     ]);
     const caps = await this.getCapabilities(tabs);
-    return this.quickItems({ settings, strategies, caps, tabs, windows, groups });
+    const managed = buildManagedFacts({ tabs, windows, groups, now: this.deps.now() });
+    return this.quickItems({ settings, strategies, caps, tabs, windows, groups, managed });
   }
 
   private tabListItems(context: CleanupContext, active: Strategy): TabListItem[] {
-    const { settings, caps, tabs, windows, groups } = context;
-    const snapshot = buildManagedFacts({
-      tabs,
-      windows,
-      groups,
-      now: this.deps.now(),
-    });
+    const { settings, caps, managed } = context;
+    const snapshot = managed;
     const disabled = unsupportedFacts(active.expression, caps).length > 0;
     const evaluate = disabled ? null : compileExpr(active.expression, caps);
     const matchProtected = compileProtection(settings.protectedPatterns);
@@ -349,15 +353,18 @@ export class TabDormancyService {
     const context = await this.loadCleanupContext();
     const active = requireStrategy(context.strategies, context.settings.activeStrategyId);
     this.assertUsable(active, context.caps);
-    const plan = planCleanup({
-      tabs: context.tabs,
-      windows: context.windows,
-      groups: context.groups,
-      strategy: active,
-      capabilities: context.caps,
-      now: this.deps.now(),
-      protectedPatterns: context.settings.protectedPatterns,
-    });
+    const plan = planCleanupWithFacts(
+      {
+        tabs: context.tabs,
+        windows: context.windows,
+        groups: context.groups,
+        strategy: active,
+        capabilities: context.caps,
+        now: this.deps.now(),
+        protectedPatterns: context.settings.protectedPatterns,
+      },
+      context.managed,
+    );
     return {
       items: this.tabListItems(context, active),
       preview: cleanupPreview(plan, active),
@@ -377,20 +384,24 @@ export class TabDormancyService {
     try {
       if (!(await this.acquireLock(runId))) throw new AppError('BUSY', t('errors.busy'));
       lockAcquired = true;
-      const { settings, strategies, caps, tabs, windows, groups } = await this.loadCleanupContext();
+      const context = await this.loadCleanupContext();
+      const { settings, strategies, caps, tabs, windows, groups } = context;
       const active = requireStrategy(strategies, settings.activeStrategyId);
       const strategy = strategyId === undefined ? active : requireStrategy(strategies, strategyId);
       this.assertUsable(strategy, caps);
 
-      const plan = planCleanup({
-        tabs,
-        windows,
-        groups,
-        strategy,
-        capabilities: caps,
-        now: this.deps.now(),
-        protectedPatterns: settings.protectedPatterns,
-      });
+      const plan = planCleanupWithFacts(
+        {
+          tabs,
+          windows,
+          groups,
+          strategy,
+          capabilities: caps,
+          now: this.deps.now(),
+          protectedPatterns: settings.protectedPatterns,
+        },
+        context.managed,
+      );
 
       if (plan.matched.length === 0) {
         const result: CleanupResult = {
@@ -661,81 +672,10 @@ export class TabDormancyService {
     const groups = planRestore(records, options, currentWindowId);
     const restored = new Map<string, number>();
     const failed: RestoreResult['failed'] = [];
-
     for (const group of groups) {
-      let windowId: number | undefined = group.windowId === 'new' ? undefined : group.windowId;
-      if (group.windowId === 'new') {
-        const first = group.records[0];
-        if (!first) continue;
-        try {
-          const createData: chrome.windows.CreateData = isNewTabUrl(first.url)
-            ? { focused: false }
-            : { url: first.url, focused: false };
-          const created = await this.deps.browser.createWindow(createData);
-          windowId = created.id;
-          const createdTabId = created.tabs?.[0]?.id;
-          if (createdTabId !== undefined) restored.set(first.id, createdTabId);
-        } catch (error) {
-          failed.push({
-            id: first.id,
-            url: first.url,
-            reason: error instanceof Error ? error.message : t('errors.createWindowFailed'),
-          });
-          continue;
-        }
-      }
-
-      const pending = group.records.filter((item) => !restored.has(item.id));
-      const outcomes: Array<{ item: ClosedTabRecord; tab?: chrome.tabs.Tab; error?: unknown }> = new Array(
-        pending.length,
-      );
-      await runWithConcurrency(
-        pending.map((item, index) => ({ item, index })),
-        LIMITS.restoreConcurrency,
-        async ({ item, index }) => {
-          try {
-            const tab = await this.restoreOne(item, options, windowId);
-            outcomes[index] = { item, tab };
-          } catch (error) {
-            outcomes[index] = { item, error };
-          }
-        },
-      );
-      for (const outcome of outcomes) {
-        if (!outcome) continue;
-        if (outcome.error) {
-          failed.push({
-            id: outcome.item.id,
-            url: outcome.item.url,
-            reason: outcome.error instanceof Error ? outcome.error.message : t('errors.restoreFailed'),
-          });
-        } else if (outcome.tab?.id !== undefined) {
-          restored.set(outcome.item.id, outcome.tab.id);
-        }
-      }
-
-      if (windowId === undefined) continue;
-      for (const tabGroup of group.groups) {
-        const tabIds = tabGroup.records
-          .map((item) => restored.get(item.id))
-          .filter((id): id is number => typeof id === 'number');
-        if (tabIds.length === 0) continue;
-        try {
-          const groupId = await this.deps.browser.groupTabs(tabIds, { windowId });
-          const properties: chrome.tabGroups.UpdateProperties = {
-            title: tabGroup.groupTitle,
-            collapsed: tabGroup.groupCollapsed,
-          };
-          if (tabGroup.groupColor) properties.color = tabGroup.groupColor as chrome.tabGroups.ColorEnum;
-          await this.deps.browser.updateTabGroup(groupId, properties);
-        } catch (error) {
-          failed.push({
-            id: tabGroup.records[0]?.id ?? tabGroup.key,
-            url: tabGroup.records[0]?.url ?? '',
-            reason: error instanceof Error ? error.message : t('errors.rebuildGroupFailed'),
-          });
-        }
-      }
+      const result = await this.restoreGroup(group, options);
+      for (const [id, tabId] of result.restored) restored.set(id, tabId);
+      failed.push(...result.failed);
     }
 
     const restoredIds = [...restored.keys()];
@@ -777,6 +717,88 @@ export class TabDormancyService {
     await this.deps.repo.deleteHistoryRecords(index.map((item) => item.id));
     await this.deps.repo.setHistoryIndex([]);
     this.historyRevision += 1;
+  }
+
+  private async restoreGroup(
+    group: RestoreGroup,
+    options: RestoreOptions,
+  ): Promise<{ restored: Map<string, number>; failed: RestoreResult['failed'] }> {
+    const restored = new Map<string, number>();
+    const failed: RestoreResult['failed'] = [];
+    let windowId: number | undefined = group.windowId === 'new' ? undefined : group.windowId;
+    if (group.windowId === 'new') {
+      const first = group.records[0];
+      if (!first) return { restored, failed };
+      try {
+        const createData: chrome.windows.CreateData = isNewTabUrl(first.url)
+          ? { focused: false }
+          : { url: first.url, focused: false };
+        const created = await this.deps.browser.createWindow(createData);
+        windowId = created.id;
+        const createdTabId = created.tabs?.[0]?.id;
+        if (createdTabId !== undefined) restored.set(first.id, createdTabId);
+      } catch (error) {
+        failed.push({
+          id: first.id,
+          url: first.url,
+          reason: error instanceof Error ? error.message : t('errors.createWindowFailed'),
+        });
+        return { restored, failed };
+      }
+    }
+
+    const pending = group.records.filter((item) => !restored.has(item.id));
+    const outcomes: Array<{ item: ClosedTabRecord; tab?: chrome.tabs.Tab; error?: unknown }> = new Array(
+      pending.length,
+    );
+    await runWithConcurrency(
+      pending.map((item, index) => ({ item, index })),
+      LIMITS.restoreConcurrency,
+      async ({ item, index }) => {
+        try {
+          const tab = await this.restoreOne(item, options, windowId);
+          outcomes[index] = { item, tab };
+        } catch (error) {
+          outcomes[index] = { item, error };
+        }
+      },
+    );
+    for (const outcome of outcomes) {
+      if (!outcome) continue;
+      if (outcome.error) {
+        failed.push({
+          id: outcome.item.id,
+          url: outcome.item.url,
+          reason: outcome.error instanceof Error ? outcome.error.message : t('errors.restoreFailed'),
+        });
+      } else if (outcome.tab?.id !== undefined) {
+        restored.set(outcome.item.id, outcome.tab.id);
+      }
+    }
+
+    if (windowId === undefined) return { restored, failed };
+    for (const tabGroup of group.groups) {
+      const tabIds = tabGroup.records
+        .map((item) => restored.get(item.id))
+        .filter((id): id is number => typeof id === 'number');
+      if (tabIds.length === 0) continue;
+      try {
+        const groupId = await this.deps.browser.groupTabs(tabIds, { windowId });
+        const properties: chrome.tabGroups.UpdateProperties = {
+          title: tabGroup.groupTitle,
+          collapsed: tabGroup.groupCollapsed,
+        };
+        if (tabGroup.groupColor) properties.color = tabGroup.groupColor as chrome.tabGroups.ColorEnum;
+        await this.deps.browser.updateTabGroup(groupId, properties);
+      } catch (error) {
+        failed.push({
+          id: tabGroup.records[0]?.id ?? tabGroup.key,
+          url: tabGroup.records[0]?.url ?? '',
+          reason: error instanceof Error ? error.message : t('errors.rebuildGroupFailed'),
+        });
+      }
+    }
+    return { restored, failed };
   }
 
   private async restoreOne(
@@ -876,15 +898,18 @@ export class TabDormancyService {
     let preview: CleanupPreview | null = null;
     try {
       this.assertUsable(active, context.caps);
-      const plan = planCleanup({
-        tabs: context.tabs,
-        windows: context.windows,
-        groups: context.groups,
-        strategy: active,
-        capabilities: context.caps,
-        now: this.deps.now(),
-        protectedPatterns: context.settings.protectedPatterns,
-      });
+      const plan = planCleanupWithFacts(
+        {
+          tabs: context.tabs,
+          windows: context.windows,
+          groups: context.groups,
+          strategy: active,
+          capabilities: context.caps,
+          now: this.deps.now(),
+          protectedPatterns: context.settings.protectedPatterns,
+        },
+        context.managed,
+      );
       preview = cleanupPreview(plan, active);
     } catch {
       preview = null;
@@ -1029,23 +1054,26 @@ export class TabDormancyService {
       const existing = await this.deps.repo.getStrategies();
       const builtins = existing.filter((strategy) => strategy.builtin);
       const idMap = new Map<string, string>();
-      const imported: Strategy[] = [];
-
-      for (const source of parsed.bundle.strategies) {
+      const ids = parsed.bundle.strategies.map((source) => {
         const id = this.deps.id();
         if (!idMap.has(source.id)) idMap.set(source.id, id);
-        const signature = await signatureOf(source.expression);
+        return id;
+      });
+      const signatures = await Promise.all(parsed.bundle.strategies.map((source) => signatureOf(source.expression)));
+      const imported: Strategy[] = parsed.bundle.strategies.map((source, index) => {
+        const signature = signatures[index] ?? '';
         const previewed = source.lastPreviewHash === signature;
-        imported.push({
+        const updatedAt = this.deps.now();
+        return {
           ...source,
-          id,
+          id: ids[index] ?? '',
           name: source.name.trim(),
           createdAt: source.createdAt,
-          updatedAt: this.deps.now(),
+          updatedAt,
           lastPreviewHash: previewed ? signature : null,
-          lastPreviewAt: previewed ? (source.lastPreviewAt ?? this.deps.now()) : null,
-        });
-      }
+          lastPreviewAt: previewed ? (source.lastPreviewAt ?? updatedAt) : null,
+        };
+      });
 
       const strategies = [...builtins, ...imported];
       const requested = parsed.bundle.settings.activeStrategyId;
