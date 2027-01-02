@@ -46,6 +46,10 @@ export class Repo {
 
   async getSettings(): Promise<Settings> {
     const value = (await this.local.get(STORAGE_KEYS.settings))[STORAGE_KEYS.settings];
+    return this.restoreSettings(value);
+  }
+
+  private async restoreSettings(value: unknown): Promise<Settings> {
     const settings = normalizeSettings(value);
     if (settings) {
       if (!isSettings(value)) await this.local.set({ [STORAGE_KEYS.settings]: settings });
@@ -69,6 +73,10 @@ export class Repo {
 
   async getStrategies(): Promise<Strategy[]> {
     const value = (await this.local.get(STORAGE_KEYS.strategies))[STORAGE_KEYS.strategies];
+    return this.restoreStrategies(value);
+  }
+
+  private async restoreStrategies(value: unknown): Promise<Strategy[]> {
     if (Array.isArray(value) && value.every(isStrategy)) return value;
     if (value !== undefined) await this.backupCorrupt(STORAGE_KEYS.strategies, value);
     return [];
@@ -80,9 +88,39 @@ export class Repo {
 
   async getHistoryIndex(): Promise<ClosedTabSummary[]> {
     const value = (await this.local.get(STORAGE_KEYS.historyIndex))[STORAGE_KEYS.historyIndex];
+    return this.restoreHistoryIndex(value);
+  }
+
+  private async restoreHistoryIndex(value: unknown): Promise<ClosedTabSummary[]> {
     if (Array.isArray(value) && value.every(isSummary)) return value;
     if (value !== undefined) await this.backupCorrupt(STORAGE_KEYS.historyIndex, value);
     return [];
+  }
+
+  async getBootstrapData(): Promise<{
+    meta: Meta | null;
+    settings: Settings;
+    strategies: Strategy[];
+    cleanupRun: CleanupRun | null;
+    historyIndex: ClosedTabSummary[];
+    syncState: { state: LocalSyncState | null; corrupt: boolean };
+  }> {
+    const raw = await this.local.get([
+      STORAGE_KEYS.meta,
+      STORAGE_KEYS.settings,
+      STORAGE_KEYS.strategies,
+      STORAGE_KEYS.cleanupRun,
+      STORAGE_KEYS.historyIndex,
+      STORAGE_KEYS.syncState,
+    ]);
+    return {
+      meta: isMeta(raw[STORAGE_KEYS.meta]) ? (raw[STORAGE_KEYS.meta] as Meta) : null,
+      settings: await this.restoreSettings(raw[STORAGE_KEYS.settings]),
+      strategies: await this.restoreStrategies(raw[STORAGE_KEYS.strategies]),
+      cleanupRun: isRun(raw[STORAGE_KEYS.cleanupRun]) ? (raw[STORAGE_KEYS.cleanupRun] as CleanupRun) : null,
+      historyIndex: await this.restoreHistoryIndex(raw[STORAGE_KEYS.historyIndex]),
+      syncState: await this.restoreSyncState(raw[STORAGE_KEYS.syncState]),
+    };
   }
 
   async setHistoryIndex(index: ClosedTabSummary[]): Promise<void> {
@@ -139,6 +177,12 @@ export class Repo {
     await this.local.set(items);
   }
 
+  async saveHistory(index: ClosedTabSummary[], records: ClosedTabRecord[]): Promise<void> {
+    const items: Record<string, unknown> = { [STORAGE_KEYS.historyIndex]: index };
+    for (const record of records) items[`${STORAGE_KEYS.historyItemPrefix}${record.id}`] = record;
+    await this.local.set(items);
+  }
+
   async deleteHistoryRecords(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     await this.local.remove(ids.map((id) => `${STORAGE_KEYS.historyItemPrefix}${id}`));
@@ -190,6 +234,10 @@ export class Repo {
 
   async readSyncState(): Promise<{ state: LocalSyncState | null; corrupt: boolean }> {
     const value = (await this.local.get(STORAGE_KEYS.syncState))[STORAGE_KEYS.syncState];
+    return this.restoreSyncState(value);
+  }
+
+  private async restoreSyncState(value: unknown): Promise<{ state: LocalSyncState | null; corrupt: boolean }> {
     if (value === undefined) return { state: null, corrupt: false };
     if (isLocalSyncState(value)) return { state: value, corrupt: false };
     await this.backupCorrupt(STORAGE_KEYS.syncState, value);

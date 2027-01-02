@@ -78,6 +78,7 @@ export const LIMITS = {
   maxQuickStrategies: 8,
   historyPageSize: 50,
   cleanupConcurrency: 16,
+  restoreConcurrency: 64,
   lockStaleMs: 120_000,
   pendingRunStaleMs: 300_000,
   strategyNameLength: 80,

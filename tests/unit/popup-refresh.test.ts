@@ -74,8 +74,9 @@ function installChrome(): void {
     runtime: {
       getManifest: () => ({ version: '0.0.0-test' }),
       sendMessage: vi.fn(async (request: { type: string }) => {
-        if (request.type === 'state.get') return { ok: true, data: snapshot };
-        if (request.type === 'cleanup.preview') return { ok: true, data: { ...preview, matched } };
+        if (request.type === 'popup.load') {
+          return { ok: true, data: { snapshot, preview: { ...preview, matched }, quick: [] } };
+        }
         if (request.type === 'cleanup.run') {
           matched = 0;
           return { ok: true, data: result };

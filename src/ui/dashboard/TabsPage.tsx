@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../../shared/i18n';
+import type { TabsOverview } from '../../shared/messages';
 import { formatMinutesAgo } from '../../shared/time';
 import type { CleanupPreview, CleanupResult, Locale, TabListItem, TraceNode } from '../../shared/types';
 import { messageOf, send } from '../api';
@@ -29,14 +30,11 @@ export function TabsPage() {
   async function load() {
     const id = ++requestId.current;
     try {
-      const [nextItems, nextPreview] = await Promise.all([
-        send<TabListItem[]>({ type: 'tabs.list' }),
-        send<CleanupPreview>({ type: 'cleanup.preview', source: 'dashboard' }),
-      ]);
+      const overview = await send<TabsOverview>({ type: 'tabs.overview' });
       if (id !== requestId.current) return;
-      setItems(nextItems);
-      setPreview(nextPreview);
-      setWindowId((current) => (windowSelectionAvailable(current, windowLabels(nextItems)) ? current : 'all'));
+      setItems(overview.items);
+      setPreview(overview.preview);
+      setWindowId((current) => (windowSelectionAvailable(current, windowLabels(overview.items)) ? current : 'all'));
       setError(null);
     } catch (error) {
       if (id !== requestId.current) return;

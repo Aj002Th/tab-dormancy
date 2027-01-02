@@ -194,6 +194,23 @@ describe('cleanup pipeline', () => {
     expect(await browser.getTab(internalId)).not.toBeNull();
   });
 
+  it('serves popup load and tabs overview from the same snapshot semantics', async () => {
+    const { browser, service } = setup();
+    await service.bootstrap();
+    browser.addTab({ url: 'https://example.com/old', lastAccessed: now - 5_000 * minute });
+    browser.addTab({ url: 'https://example.com/recent', lastAccessed: now - 10 * minute });
+    await service.setQuickStrategies(['preset:mild']);
+
+    const popup = await service.loadPopup();
+    expect(popup.snapshot.activeStrategy.id).toBe('preset:standard');
+    expect(popup.preview).toMatchObject({ matched: 1, totalManagedTabs: 2 });
+    expect(popup.quick).toHaveLength(1);
+
+    const overview = await service.tabsOverview();
+    expect(overview.items).toHaveLength(2);
+    expect(overview.preview).toMatchObject({ matched: 1, totalManagedTabs: 2 });
+  });
+
   it('reports protected tabs in listTabs, previewCleanup and previewStrategy', async () => {
     const { browser, service } = setup();
     await service.bootstrap();

@@ -94,6 +94,29 @@ describe('message router', () => {
     expect(response).toEqual({ ok: true, data: ['preset:standard'] });
   });
 
+  it('routes popup.load and tabs.overview to the service', async () => {
+    const popup = { snapshot, preview: null, quick: [] };
+    const preview = {
+      matched: 0,
+      sample: [],
+      totalManagedTabs: 0,
+      protectedSkipped: 0,
+      strategyId: 'preset:standard',
+      strategyName: '标准',
+    };
+    const loadPopup = vi.fn().mockResolvedValue(popup);
+    const tabsOverview = vi.fn().mockResolvedValue({ items: [], preview });
+    const service = stub({ loadPopup, tabsOverview } as Partial<TabDormancyService>);
+
+    await expect(handleRequest({ type: 'popup.load' }, service)).resolves.toEqual({ ok: true, data: popup });
+    await expect(handleRequest({ type: 'tabs.overview' }, service)).resolves.toEqual({
+      ok: true,
+      data: { items: [], preview },
+    });
+    expect(loadPopup).toHaveBeenCalledOnce();
+    expect(tabsOverview).toHaveBeenCalledOnce();
+  });
+
   it('forwards strategyId from cleanup.run', async () => {
     const runCleanup = vi.fn().mockResolvedValue({
       runId: 'r',

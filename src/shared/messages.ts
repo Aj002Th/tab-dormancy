@@ -1,13 +1,33 @@
 import type { ErrorCode } from './errors';
-import type { CleanupPreview, HistoryQuery, RestoreOptions, SettingsPatch, Strategy } from './types';
+import type {
+  CleanupPreview,
+  HistoryQuery,
+  QuickStrategyItem,
+  RestoreOptions,
+  SettingsPatch,
+  StateSnapshot,
+  Strategy,
+  TabListItem,
+} from './types';
 
 export type StrategyPreview = CleanupPreview & { signature: string };
+export type PopupLoadResult = {
+  snapshot: StateSnapshot;
+  preview: CleanupPreview | null;
+  quick: QuickStrategyItem[];
+};
+export type TabsOverview = {
+  items: TabListItem[];
+  preview: CleanupPreview;
+};
 
 export type Request =
   | { type: 'state.get' }
+  | { type: 'popup.load' }
   | { type: 'cleanup.preview'; source: 'popup' | 'dashboard' }
   | { type: 'cleanup.run'; source: 'popup' | 'dashboard'; strategyId?: string }
   | { type: 'tabs.list' }
+  | { type: 'tabs.overview' }
   | { type: 'history.query'; query: HistoryQuery }
   | { type: 'history.restore'; ids: string[]; options: RestoreOptions }
   | { type: 'history.delete'; ids: string[] }

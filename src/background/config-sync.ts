@@ -27,6 +27,7 @@ import type {
   Strategy,
   SyncErrorCode,
   SyncRemoteSnapshot,
+  SyncSettingField,
   SyncStatus,
 } from '../shared/types';
 
@@ -172,10 +173,13 @@ export class ConfigSync {
     );
   }
 
-  start(initial?: { settings: Settings; strategies: Strategy[] }): Promise<void> {
+  start(
+    initial?: { settings: Settings; strategies: Strategy[] },
+    preloadedSyncState?: { state: LocalSyncState | null; corrupt: boolean },
+  ): Promise<void> {
     return this.enqueue(async () => {
       const local = initial ? toLocalConfig(initial) : undefined;
-      await this.ensureLoaded(local);
+      await this.ensureLoaded(local, preloadedSyncState);
       let created = false;
       if (!this.meta) {
         this.meta = await this.createState(cloneSettings(DEFAULT_SETTINGS), {}, true, null, INITIAL_CLOCK_STATE);
@@ -336,9 +340,12 @@ export class ConfigSync {
     return run;
   }
 
-  private async ensureLoaded(initial?: LocalConfig): Promise<void> {
+  private async ensureLoaded(
+    initial?: LocalConfig,
+    preloadedSyncState?: { state: LocalSyncState | null; corrupt: boolean },
+  ): Promise<void> {
     if (this.loaded) return;
-    const read = await this.deps.repo.readSyncState();
+    const read = preloadedSyncState ?? (await this.deps.repo.readSyncState());
     if (read.corrupt) {
       const local = initial ?? (await this.readLocalConfig());
       this.meta = await this.createState(
@@ -452,29 +459,41 @@ export class ConfigSync {
       settings: Object.create(null) as SyncRemoteSnapshot['settings'],
       strategies: Object.create(null) as SyncRemoteSnapshot['strategies'],
     };
-    for (const key of keys) {
-      if (key === SYNC_META_KEY) continue;
-      if (key.startsWith(SYNC_SETTING_PREFIX)) {
-        const field = key.slice(SYNC_SETTING_PREFIX.length);
-        if (!isSyncSettingField(field)) return { kind: 'error', code: 'INVALID_DATA' };
-        const decoded = await decodeSyncRecord(raw[key]);
-        if (!decoded) return { kind: 'error', code: 'INVALID_DATA' };
-        const value = parseSettingValue(field, decoded.value);
-        if (!value.ok) return { kind: 'error', code: 'INVALID_DATA' };
-        snapshot.settings[field] = { clock: decoded.clock, value: value.value };
-        continue;
+    type ParsedEntry =
+      | { ok: true; kind: 'setting'; field: SyncSettingField; clock: Clock; value: unknown }
+      | { ok: true; kind: 'strategy'; id: string; clock: Clock; value: Strategy | null }
+      | { ok: false };
+    const keysToParse = keys.filter((key) => key !== SYNC_META_KEY);
+    const entries = await Promise.all(
+      keysToParse.map(async (key): Promise<ParsedEntry> => {
+        if (key.startsWith(SYNC_SETTING_PREFIX)) {
+          const field = key.slice(SYNC_SETTING_PREFIX.length);
+          if (!isSyncSettingField(field)) return { ok: false };
+          const decoded = await decodeSyncRecord(raw[key]);
+          if (!decoded) return { ok: false };
+          const value = parseSettingValue(field, decoded.value);
+          if (!value.ok) return { ok: false };
+          return { ok: true, kind: 'setting', field, clock: decoded.clock, value: value.value };
+        }
+        if (key.startsWith(SYNC_STRATEGY_PREFIX)) {
+          const id = key.slice(SYNC_STRATEGY_PREFIX.length);
+          if (!id) return { ok: false };
+          const decoded = await decodeSyncRecord(raw[key]);
+          if (!decoded) return { ok: false };
+          const value = parseStrategyValue(id, decoded.value);
+          if (!value.ok) return { ok: false };
+          return { ok: true, kind: 'strategy', id, clock: decoded.clock, value: value.value };
+        }
+        return { ok: false };
+      }),
+    );
+    for (const entry of entries) {
+      if (!entry.ok) return { kind: 'error', code: 'INVALID_DATA' };
+      if (entry.kind === 'setting') {
+        snapshot.settings[entry.field] = { clock: entry.clock, value: entry.value };
+      } else {
+        snapshot.strategies[entry.id] = { clock: entry.clock, value: entry.value };
       }
-      if (key.startsWith(SYNC_STRATEGY_PREFIX)) {
-        const id = key.slice(SYNC_STRATEGY_PREFIX.length);
-        if (!id) return { kind: 'error', code: 'INVALID_DATA' };
-        const decoded = await decodeSyncRecord(raw[key]);
-        if (!decoded) return { kind: 'error', code: 'INVALID_DATA' };
-        const value = parseStrategyValue(id, decoded.value);
-        if (!value.ok) return { kind: 'error', code: 'INVALID_DATA' };
-        snapshot.strategies[id] = { clock: decoded.clock, value: value.value };
-        continue;
-      }
-      return { kind: 'error', code: 'INVALID_DATA' };
     }
     return { kind: 'ok', snapshot };
   }
@@ -575,6 +594,7 @@ export class ConfigSync {
     if (parsed.kind === 'empty') publish[SYNC_META_KEY] = { v: SYNC_SCHEMA_VERSION };
 
     const deferred = new Set(merged.deferredFields);
+    const settingWrites: Array<{ key: string; value: Promise<unknown> }> = [];
     for (const field of SYNC_SETTING_FIELDS) {
       if (deferred.has(field)) continue;
       const clock = merged.clocks.settings[field];
@@ -590,9 +610,14 @@ export class ConfigSync {
       ) {
         continue;
       }
-      publish[settingRecordKey(field)] = await encodeSyncRecord(clock, value);
+      settingWrites.push({ key: settingRecordKey(field), value: encodeSyncRecord(clock, value) });
     }
+    const encodedSettings = await Promise.all(settingWrites.map((entry) => entry.value));
+    settingWrites.forEach((entry, index) => {
+      publish[entry.key] = encodedSettings[index];
+    });
 
+    const strategyWrites: Array<{ key: string; value: Promise<unknown> }> = [];
     const mergedById = new Map(merged.strategies.map((strategy) => [strategy.id, strategy]));
     for (const [id, clock] of Object.entries(merged.clocks.strategies)) {
       const remoteRecord = snapshot.strategies[id];
@@ -607,7 +632,7 @@ export class ConfigSync {
         ) {
           continue;
         }
-        publish[strategyRecordKey(id)] = await encodeSyncRecord(clock, strategy);
+        strategyWrites.push({ key: strategyRecordKey(id), value: encodeSyncRecord(clock, strategy) });
       } else {
         if (
           remoteRecord &&
@@ -618,9 +643,13 @@ export class ConfigSync {
         ) {
           continue;
         }
-        publish[strategyRecordKey(id)] = await encodeSyncRecord(clock, null);
+        strategyWrites.push({ key: strategyRecordKey(id), value: encodeSyncRecord(clock, null) });
       }
     }
+    const encodedStrategies = await Promise.all(strategyWrites.map((entry) => entry.value));
+    strategyWrites.forEach((entry, index) => {
+      publish[entry.key] = encodedStrategies[index];
+    });
 
     const candidate: Record<string, unknown> = { ...raw };
     for (const key of removeKeys) delete candidate[key];
