@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFacts, managedTabs } from '../../src/core/facts';
+import { buildFacts, buildManagedFacts, managedTabs } from '../../src/core/facts';
 
 const now = 1_000_000_000;
 
@@ -91,5 +91,19 @@ describe('buildFacts', () => {
     expect(facts.get(5)?.localFilePage).toBe(true);
     expect(facts.get(1)?.localFilePage).toBe(false);
     expect(facts.get(6)?.localFilePage).toBe(false);
+  });
+
+  it('builds managed tabs, groups and normal windows in one snapshot', () => {
+    const tabs = [tab({ id: 1, windowId: 1, groupId: 7 }), tab({ id: 2, windowId: 2 }), tab({ id: 3, windowId: 3 })];
+    const windows = [window({ id: 1 }), window({ id: 2, incognito: true }), window({ id: 3, type: 'popup' })];
+    const groups = [
+      { id: 7, title: 'Work', color: 'blue', collapsed: false, windowId: 1 } as chrome.tabGroups.TabGroup,
+    ];
+    const snapshot = buildManagedFacts({ tabs, windows, groups, now });
+    expect(snapshot.tabs.map((item) => item.id)).toEqual([1]);
+    expect(snapshot.facts.get(1)?.groupTitle).toBe('Work');
+    expect(snapshot.groups.get(7)?.title).toBe('Work');
+    expect([...snapshot.normalWindowIds]).toEqual([1]);
+    expect(buildFacts({ tabs, windows, groups, now })).toEqual(snapshot.facts);
   });
 });

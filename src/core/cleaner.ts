@@ -1,7 +1,7 @@
 import { TAB_GROUP_ID_NONE } from '../shared/constants';
 import { matchProtection } from '../shared/protection';
 import type { Capabilities, CleanupPlan, PlannedTab, Strategy, TabFacts, TraceNode } from '../shared/types';
-import { buildFacts, managedTabs } from './facts';
+import { buildManagedFacts } from './facts';
 import { evaluateStrategy } from './rules/evaluate';
 
 export type CleanerInput = {
@@ -15,9 +15,7 @@ export type CleanerInput = {
 };
 
 export function planCleanup(input: CleanerInput): CleanupPlan {
-  const facts = buildFacts(input);
-  const managed = managedTabs(input).filter((tab) => typeof tab.id === 'number' && facts.has(tab.id));
-  const groups = new Map(input.groups.map((group) => [group.id, group]));
+  const { tabs: managed, facts, groups, normalWindowIds } = buildManagedFacts(input);
   const protectedPatterns = input.protectedPatterns ?? [];
   const matched: PlannedTab[] = [];
   const kept: PlannedTab[] = [];
@@ -39,7 +37,7 @@ export function planCleanup(input: CleanerInput): CleanupPlan {
     }
   }
 
-  preserveOnePerWindow(matched, kept, input.tabs, input.windows);
+  preserveOnePerWindow(matched, kept, input.tabs, normalWindowIds);
   const order = (a: PlannedTab, b: PlannedTab) => a.windowId - b.windowId || a.index - b.index;
   matched.sort(order);
   kept.sort(order);
@@ -77,14 +75,8 @@ function preserveOnePerWindow(
   matched: PlannedTab[],
   kept: PlannedTab[],
   allTabs: chrome.tabs.Tab[],
-  windows: chrome.windows.Window[],
+  normalWindowIds: Set<number>,
 ): void {
-  const normalWindowIds = new Set(
-    windows
-      .filter((window) => window.type === 'normal' && !window.incognito && typeof window.id === 'number')
-      .map((window) => window.id as number),
-  );
-
   const byWindow = new Map<number, PlannedTab[]>();
   for (const tab of matched) {
     const list = byWindow.get(tab.windowId) ?? [];

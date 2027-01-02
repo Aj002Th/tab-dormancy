@@ -1,7 +1,7 @@
 import { detectCapabilities } from '../core/capabilities';
 import { planCleanup, revalidatePlannedTab } from '../core/cleaner';
 import { type ConfigIssue, createConfigBundle, parseConfigBundle } from '../core/config';
-import { buildFacts, managedTabs } from '../core/facts';
+import { buildManagedFacts } from '../core/facts';
 import { buildClosedRecords, markRestored, planRestore, toSummary } from '../core/history';
 import { selectExpired } from '../core/retention';
 import { evaluateStrategy } from '../core/rules/evaluate';
@@ -299,15 +299,15 @@ export class TabDormancyService {
       this.deps.browser.getWindows(),
       this.deps.browser.getTabGroups(),
     ]);
-    const facts = buildFacts({
+    const snapshot = buildManagedFacts({
       tabs,
       windows,
       groups,
       now: this.deps.now(),
     });
     const disabled = unsupportedFacts(active.expression, caps).length > 0;
-    return managedTabs({ tabs, windows }).flatMap((tab) => {
-      const fact = facts.get(tab.id as number);
+    return snapshot.tabs.flatMap((tab) => {
+      const fact = snapshot.facts.get(tab.id as number);
       if (!fact) return [];
       const evaluation = disabled ? { matched: false, trace: [] } : evaluateStrategy(active, fact, caps);
       const protectedBy = matchProtection(fact.url, fact.domain, settings.protectedPatterns);

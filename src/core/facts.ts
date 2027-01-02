@@ -9,22 +9,36 @@ export type FactsInput = {
   now: number;
 };
 
-export function managedTabs(input: Pick<FactsInput, 'tabs' | 'windows'>): chrome.tabs.Tab[] {
-  const normalWindows = new Set(
-    input.windows
+export type ManagedFacts = {
+  tabs: chrome.tabs.Tab[];
+  facts: Map<number, TabFacts>;
+  groups: Map<number, chrome.tabGroups.TabGroup>;
+  normalWindowIds: Set<number>;
+};
+
+function normalWindowIdsOf(windows: chrome.windows.Window[]): Set<number> {
+  return new Set(
+    windows
       .filter((window) => window.type === 'normal' && !window.incognito && typeof window.id === 'number')
       .map((window) => window.id as number),
   );
+}
 
-  return input.tabs.filter((tab) => {
+function filterManagedTabs(tabs: chrome.tabs.Tab[], normalWindowIds: Set<number>): chrome.tabs.Tab[] {
+  return tabs.filter((tab) => {
     if (typeof tab.id !== 'number' || typeof tab.windowId !== 'number') return false;
-    if (!normalWindows.has(tab.windowId)) return false;
+    if (!normalWindowIds.has(tab.windowId)) return false;
     return (tab.url ?? tab.pendingUrl ?? '') !== '';
   });
 }
 
-export function buildFacts(input: FactsInput): Map<number, TabFacts> {
-  const tabs = managedTabs(input);
+export function managedTabs(input: Pick<FactsInput, 'tabs' | 'windows'>): chrome.tabs.Tab[] {
+  return filterManagedTabs(input.tabs, normalWindowIdsOf(input.windows));
+}
+
+export function buildManagedFacts(input: FactsInput): ManagedFacts {
+  const normalWindowIds = normalWindowIdsOf(input.windows);
+  const tabs = filterManagedTabs(input.tabs, normalWindowIds);
   const windows = new Map(input.windows.map((window) => [window.id, window]));
   const groups = new Map(input.groups.map((group) => [group.id, group]));
   const counts = new Map<number, number>();
@@ -32,7 +46,7 @@ export function buildFacts(input: FactsInput): Map<number, TabFacts> {
     counts.set(tab.windowId, (counts.get(tab.windowId) ?? 0) + 1);
   }
 
-  const result = new Map<number, TabFacts>();
+  const facts = new Map<number, TabFacts>();
   for (const tab of tabs) {
     const tabId = tab.id as number;
     const windowId = tab.windowId;
@@ -46,7 +60,7 @@ export function buildFacts(input: FactsInput): Map<number, TabFacts> {
         ? Math.max(0, Math.floor((input.now - lastAccessed) / 60_000))
         : null;
 
-    result.set(tabId, {
+    facts.set(tabId, {
       tabId,
       windowId,
       url,
@@ -71,5 +85,9 @@ export function buildFacts(input: FactsInput): Map<number, TabFacts> {
     });
   }
 
-  return result;
+  return { tabs, facts, groups, normalWindowIds };
+}
+
+export function buildFacts(input: FactsInput): Map<number, TabFacts> {
+  return buildManagedFacts(input).facts;
 }
