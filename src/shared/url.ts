@@ -52,10 +52,14 @@ export function domainMatches(domain: string, pattern: string): boolean {
   return value === normalized || value.endsWith(`.${normalized}`);
 }
 
-export function globMatches(value: string, pattern: string): boolean {
+export function globToRegExp(pattern: string): RegExp {
   const escaped = pattern
     .replace(/[.+^${}()|[\]\\]/g, '\\$&')
     .replace(/\*/g, '.*')
     .replace(/\?/g, '.');
-  return new RegExp(`^${escaped}$`, 'i').test(value);
+  return new RegExp(`^${escaped}$`, 'i');
+}
+
+export function globMatches(value: string, pattern: string): boolean {
+  return globToRegExp(pattern).test(value);
 }

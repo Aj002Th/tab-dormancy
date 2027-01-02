@@ -4,7 +4,7 @@ import { type ConfigIssue, createConfigBundle, parseConfigBundle } from '../core
 import { buildManagedFacts } from '../core/facts';
 import { buildClosedRecords, markRestored, planRestore, toSummary } from '../core/history';
 import { selectExpired } from '../core/retention';
-import { evaluateStrategy } from '../core/rules/evaluate';
+import { compileExpr } from '../core/rules/evaluate';
 import { createPresetStrategies } from '../core/rules/presets';
 import { signatureOf } from '../core/rules/signature';
 import { validateExpr, validateStrategy, validationMessage } from '../core/rules/validate';
@@ -17,7 +17,7 @@ import { AppError } from '../shared/errors';
 import { setLocale, t } from '../shared/i18n';
 import { browserLanguages, isLanguage, resolveLocale } from '../shared/language';
 import type { StrategyPreview } from '../shared/messages';
-import { isValidProtectedPattern, matchProtection, normalizeProtectedPatterns } from '../shared/protection';
+import { compileProtection, isValidProtectedPattern, normalizeProtectedPatterns } from '../shared/protection';
 import { isTheme } from '../shared/theme';
 import type {
   Capabilities,
@@ -306,11 +306,13 @@ export class TabDormancyService {
       now: this.deps.now(),
     });
     const disabled = unsupportedFacts(active.expression, caps).length > 0;
+    const evaluate = disabled ? null : compileExpr(active.expression, caps);
+    const matchProtected = compileProtection(settings.protectedPatterns);
     return snapshot.tabs.flatMap((tab) => {
       const fact = snapshot.facts.get(tab.id as number);
       if (!fact) return [];
-      const evaluation = disabled ? { matched: false, trace: [] } : evaluateStrategy(active, fact, caps);
-      const protectedBy = matchProtection(fact.url, fact.domain, settings.protectedPatterns);
+      const evaluation = evaluate ? evaluate(fact) : { matched: false, trace: [] };
+      const protectedBy = matchProtected(fact.url, fact.domain);
       return [{ tab, facts: fact, matched: evaluation.matched, trace: evaluation.trace, protectedBy }];
     });
   }

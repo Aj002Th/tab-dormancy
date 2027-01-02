@@ -1,7 +1,13 @@
 import { LIMITS } from './constants';
-import { domainMatches, globMatches, normalizeDomain } from './url';
+import { globToRegExp, normalizeDomain } from './url';
 
 type PatternKind = 'domain' | 'url';
+
+export type ProtectionMatcher = (url: string, domain: string) => string | null;
+
+type CompiledPattern =
+  | { pattern: string; kind: 'domain'; domain: string | null }
+  | { pattern: string; kind: 'url'; glob: RegExp };
 
 function classifyProtectedPattern(pattern: string): PatternKind | null {
   const trimmed = pattern.trim();
@@ -20,7 +26,7 @@ export function isValidProtectedPattern(pattern: string): boolean {
   if (kind === 'domain') return normalizeDomain(trimmed) !== null;
   if (kind === 'url') {
     try {
-      globMatches('', trimmed);
+      globToRegExp(trimmed);
       return true;
     } catch {
       return false;
@@ -43,16 +49,32 @@ export function normalizeProtectedPatterns(patterns: readonly string[]): string[
   return result;
 }
 
-export function matchProtection(url: string, domain: string, patterns: readonly string[]): string | null {
+export function compileProtection(patterns: readonly string[]): ProtectionMatcher {
+  const compiled: CompiledPattern[] = [];
   for (const raw of patterns) {
     const pattern = raw.trim();
     if (!pattern) continue;
     const kind = classifyProtectedPattern(pattern);
     if (kind === 'domain') {
-      if (domainMatches(domain, pattern)) return pattern;
+      compiled.push({ pattern, kind, domain: normalizeDomain(pattern) });
     } else if (kind === 'url') {
-      if (globMatches(url, pattern)) return pattern;
+      compiled.push({ pattern, kind, glob: globToRegExp(pattern) });
     }
   }
-  return null;
+
+  return (url, domain) => {
+    const value = domain.trim().toLowerCase();
+    for (const entry of compiled) {
+      if (entry.kind === 'domain') {
+        if (entry.domain && (value === entry.domain || value.endsWith(`.${entry.domain}`))) return entry.pattern;
+      } else if (entry.glob.test(url)) {
+        return entry.pattern;
+      }
+    }
+    return null;
+  };
+}
+
+export function matchProtection(url: string, domain: string, patterns: readonly string[]): string | null {
+  return compileProtection(patterns)(url, domain);
 }

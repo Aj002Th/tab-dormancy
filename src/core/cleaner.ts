@@ -1,8 +1,8 @@
 import { TAB_GROUP_ID_NONE } from '../shared/constants';
-import { matchProtection } from '../shared/protection';
+import { compileProtection } from '../shared/protection';
 import type { Capabilities, CleanupPlan, PlannedTab, Strategy, TabFacts, TraceNode } from '../shared/types';
 import { buildManagedFacts } from './facts';
-import { evaluateStrategy } from './rules/evaluate';
+import { compileExpr } from './rules/evaluate';
 
 export type CleanerInput = {
   tabs: chrome.tabs.Tab[];
@@ -17,6 +17,8 @@ export type CleanerInput = {
 export function planCleanup(input: CleanerInput): CleanupPlan {
   const { tabs: managed, facts, groups, normalWindowIds } = buildManagedFacts(input);
   const protectedPatterns = input.protectedPatterns ?? [];
+  const evaluate = compileExpr(input.strategy.expression, input.capabilities);
+  const matchProtected = compileProtection(protectedPatterns);
   const matched: PlannedTab[] = [];
   const kept: PlannedTab[] = [];
   let protectedSkipped = 0;
@@ -24,8 +26,8 @@ export function planCleanup(input: CleanerInput): CleanupPlan {
   for (const tab of managed) {
     const tabFacts = facts.get(tab.id as number);
     if (!tabFacts) continue;
-    const evaluation = evaluateStrategy(input.strategy, tabFacts, input.capabilities);
-    const protectedBy = matchProtection(tabFacts.url, tabFacts.domain, protectedPatterns);
+    const evaluation = evaluate(tabFacts);
+    const protectedBy = matchProtected(tabFacts.url, tabFacts.domain);
     const planned = toPlannedTab(tab, tabFacts, groups, evaluation.trace, protectedBy);
     if (evaluation.matched && protectedBy !== null) {
       kept.push(planned);

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROTECTED_PATTERNS, LIMITS } from '../../src/shared/constants';
-import { isValidProtectedPattern, matchProtection, normalizeProtectedPatterns } from '../../src/shared/protection';
+import {
+  compileProtection,
+  isValidProtectedPattern,
+  matchProtection,
+  normalizeProtectedPatterns,
+} from '../../src/shared/protection';
 
 describe('protection patterns', () => {
   it('matches domain entries and their subdomains but not lookalikes', () => {
@@ -54,5 +59,14 @@ describe('protection patterns', () => {
   it('declares 25 default patterns and the 100 pattern limit', () => {
     expect(DEFAULT_PROTECTED_PATTERNS).toHaveLength(25);
     expect(LIMITS.maxProtectedPatterns).toBe(100);
+  });
+
+  it('compiles protection patterns once and preserves first-match text', () => {
+    const patterns = [' company.com ', 'chrome://settings*', '*.bank.com', 'https://mail.company.com/*'];
+    const match = compileProtection(patterns);
+    expect(match('https://mail.company.com/a', 'mail.company.com')).toBe('company.com');
+    expect(match('chrome://settings/profiles', 'settings')).toBe('chrome://settings*');
+    expect(match('https://evil.test', 'evil.test')).toBeNull();
+    expect(compileProtection(['not a domain'])('https://example.com', 'example.com')).toBeNull();
   });
 });
