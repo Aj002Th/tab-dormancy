@@ -12,7 +12,7 @@ import { requireStrategy, unsupportedFacts } from '../core/strategies';
 import type { Browser } from '../platform/browser';
 import type { Repo } from '../platform/storage';
 import { runWithConcurrency } from '../shared/async';
-import { ALARM_LOCKED, LIMITS, SCHEMA_VERSION } from '../shared/constants';
+import { ALARM_LOCKED, LIMITS, SCHEMA_VERSION, SETTINGS_RANGES } from '../shared/constants';
 import { AppError } from '../shared/errors';
 import { setLocale, t } from '../shared/i18n';
 import { browserLanguages, isLanguage, resolveLocale } from '../shared/language';
@@ -908,18 +908,22 @@ export class TabDormancyService {
       const next: Settings = { ...current, ...patch, quickStrategyIds: current.quickStrategyIds };
       if (
         !Number.isInteger(next.idleThresholdMinutes) ||
-        next.idleThresholdMinutes < 1 ||
-        next.idleThresholdMinutes > 1_440
+        next.idleThresholdMinutes < SETTINGS_RANGES.idleThresholdMinutes.min ||
+        next.idleThresholdMinutes > SETTINGS_RANGES.idleThresholdMinutes.max
       ) {
         throw new AppError('INVALID_SETTINGS', t('errors.invalidIdle'));
       }
-      if (!Number.isInteger(next.lockDelayMinutes) || next.lockDelayMinutes < 0 || next.lockDelayMinutes > 1_440) {
+      if (
+        !Number.isInteger(next.lockDelayMinutes) ||
+        next.lockDelayMinutes < SETTINGS_RANGES.lockDelayMinutes.min ||
+        next.lockDelayMinutes > SETTINGS_RANGES.lockDelayMinutes.max
+      ) {
         throw new AppError('INVALID_SETTINGS', t('errors.invalidLockDelay'));
       }
       if (
         !Number.isInteger(next.historyRetentionDays) ||
-        next.historyRetentionDays < 1 ||
-        next.historyRetentionDays > 365
+        next.historyRetentionDays < SETTINGS_RANGES.historyRetentionDays.min ||
+        next.historyRetentionDays > SETTINGS_RANGES.historyRetentionDays.max
       ) {
         throw new AppError('INVALID_SETTINGS', t('errors.invalidRetention'));
       }
@@ -942,15 +946,18 @@ export class TabDormancyService {
       }
       if (
         !Number.isInteger(next.historyMaxRecords) ||
-        next.historyMaxRecords < 1 ||
-        next.historyMaxRecords > LIMITS.maxHistory
+        next.historyMaxRecords < SETTINGS_RANGES.historyMaxRecords.min ||
+        next.historyMaxRecords > SETTINGS_RANGES.historyMaxRecords.max
       ) {
-        throw new AppError('INVALID_SETTINGS', t('errors.invalidMaxRecords', { max: LIMITS.maxHistory }));
+        throw new AppError(
+          'INVALID_SETTINGS',
+          t('errors.invalidMaxRecords', { max: SETTINGS_RANGES.historyMaxRecords.max }),
+        );
       }
       if (
         !Number.isInteger(next.quickCleanupLimit) ||
-        next.quickCleanupLimit < 1 ||
-        next.quickCleanupLimit > LIMITS.maxQuickStrategies
+        next.quickCleanupLimit < SETTINGS_RANGES.quickCleanupLimit.min ||
+        next.quickCleanupLimit > SETTINGS_RANGES.quickCleanupLimit.max
       ) {
         throw new AppError('INVALID_SETTINGS', t('errors.invalidQuickLimit'));
       }

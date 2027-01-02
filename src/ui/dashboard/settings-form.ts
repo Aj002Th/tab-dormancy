@@ -1,4 +1,4 @@
-import { LIMITS } from '../../shared/constants';
+import { LIMITS, SETTINGS_RANGES } from '../../shared/constants';
 import { t } from '../../shared/i18n';
 import { isLanguage } from '../../shared/language';
 import { isValidProtectedPattern, normalizeProtectedPatterns } from '../../shared/protection';
@@ -50,27 +50,47 @@ export function validateSettingsForm(form: SettingsForm): SettingsValidation {
   }
 
   const idle = parseInteger(form.idleThresholdMinutes);
-  if (idle === null || idle < 1 || idle > 1_440) {
+  if (
+    idle === null ||
+    idle < SETTINGS_RANGES.idleThresholdMinutes.min ||
+    idle > SETTINGS_RANGES.idleThresholdMinutes.max
+  ) {
     errors.idleThresholdMinutes = t('errors.invalidIdle');
   }
 
   const lockDelay = parseInteger(form.lockDelayMinutes);
-  if (lockDelay === null || lockDelay < 0 || lockDelay > 1_440) {
+  if (
+    lockDelay === null ||
+    lockDelay < SETTINGS_RANGES.lockDelayMinutes.min ||
+    lockDelay > SETTINGS_RANGES.lockDelayMinutes.max
+  ) {
     errors.lockDelayMinutes = t('errors.invalidLockDelay');
   }
 
   const retention = parseInteger(form.historyRetentionDays);
-  if (retention === null || retention < 1 || retention > 365) {
+  if (
+    retention === null ||
+    retention < SETTINGS_RANGES.historyRetentionDays.min ||
+    retention > SETTINGS_RANGES.historyRetentionDays.max
+  ) {
     errors.historyRetentionDays = t('errors.invalidRetention');
   }
 
   const maxRecords = parseInteger(form.historyMaxRecords);
-  if (maxRecords === null || maxRecords < 1 || maxRecords > LIMITS.maxHistory) {
-    errors.historyMaxRecords = t('errors.invalidMaxRecords', { max: LIMITS.maxHistory });
+  if (
+    maxRecords === null ||
+    maxRecords < SETTINGS_RANGES.historyMaxRecords.min ||
+    maxRecords > SETTINGS_RANGES.historyMaxRecords.max
+  ) {
+    errors.historyMaxRecords = t('errors.invalidMaxRecords', { max: SETTINGS_RANGES.historyMaxRecords.max });
   }
 
   const quickLimit = parseInteger(form.quickCleanupLimit);
-  if (quickLimit === null || quickLimit < 1 || quickLimit > LIMITS.maxQuickStrategies) {
+  if (
+    quickLimit === null ||
+    quickLimit < SETTINGS_RANGES.quickCleanupLimit.min ||
+    quickLimit > SETTINGS_RANGES.quickCleanupLimit.max
+  ) {
     errors.quickCleanupLimit = t('errors.invalidQuickLimit');
   }
 
@@ -155,17 +175,7 @@ export function parseSettingsForm(form: SettingsForm): { patch: SettingsPatch } 
 
 export function isSettingsDirty(form: SettingsForm, saved: Settings): boolean {
   const savedForm = toSettingsForm(saved);
-  return (
-    form.idleThresholdMinutes !== savedForm.idleThresholdMinutes ||
-    form.lockCleanupEnabled !== savedForm.lockCleanupEnabled ||
-    form.lockDelayMinutes !== savedForm.lockDelayMinutes ||
-    form.historyRetentionDays !== savedForm.historyRetentionDays ||
-    form.historyMaxRecords !== savedForm.historyMaxRecords ||
-    form.quickCleanupLimit !== savedForm.quickCleanupLimit ||
-    form.theme !== savedForm.theme ||
-    form.language !== savedForm.language ||
-    form.protectedPatterns !== savedForm.protectedPatterns
-  );
+  return (Object.keys(savedForm) as Array<keyof SettingsForm>).some((key) => form[key] !== savedForm[key]);
 }
 
 function parseInteger(value: string): number | null {

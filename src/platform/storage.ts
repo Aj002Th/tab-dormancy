@@ -1,5 +1,11 @@
 import { isClock, isClockState } from '../core/sync/clock';
-import { DEFAULT_PROTECTED_PATTERNS, DEFAULT_SETTINGS, LIMITS, STORAGE_KEYS } from '../shared/constants';
+import {
+  DEFAULT_PROTECTED_PATTERNS,
+  DEFAULT_SETTINGS,
+  LIMITS,
+  SETTINGS_RANGES,
+  STORAGE_KEYS,
+} from '../shared/constants';
 import { isLanguage, languageOf } from '../shared/language';
 import { isValidProtectedPattern, normalizeProtectedPatterns } from '../shared/protection';
 import { isTheme, themeOf } from '../shared/theme';
@@ -218,7 +224,10 @@ function normalizeQuickIds(value: unknown): string[] {
 }
 
 function normalizeQuickLimit(value: unknown): number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= LIMITS.maxQuickStrategies
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= SETTINGS_RANGES.quickCleanupLimit.min &&
+    value <= SETTINGS_RANGES.quickCleanupLimit.max
     ? value
     : DEFAULT_SETTINGS.quickCleanupLimit;
 }
@@ -237,8 +246,8 @@ function isSettings(value: unknown): value is Settings {
     settings.quickStrategyIds.every((id) => typeof id === 'string') &&
     typeof settings.quickCleanupLimit === 'number' &&
     Number.isInteger(settings.quickCleanupLimit) &&
-    settings.quickCleanupLimit >= 1 &&
-    settings.quickCleanupLimit <= LIMITS.maxQuickStrategies &&
+    settings.quickCleanupLimit >= SETTINGS_RANGES.quickCleanupLimit.min &&
+    settings.quickCleanupLimit <= SETTINGS_RANGES.quickCleanupLimit.max &&
     isTheme(settings.theme) &&
     isLanguage(settings.language) &&
     Array.isArray(settings.protectedPatterns) &&
